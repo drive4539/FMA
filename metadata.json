@@ -1,0 +1,6 @@
+{
+  "name": "FMA",
+  "description": "Offline-first personal finance manager for multi-wallet tracking, budgets, loans, savings, DPS/FDR plans, and AI receipt and SMS parsing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
