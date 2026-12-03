@@ -32,7 +32,7 @@
 
 ## Building & Testing Locally
 
-Because the repository uses Gradle `9.3.1` directly via `gradle/wrapper/gradle-wrapper.properties` (without checked-in wrapper binaries), install or use Gradle `9.3.1` with JDK 17:
+Because the repository uses Gradle `9.3.1` directly via `gradle/wrapper/gradle-wrapper.properties` (without checked-in wrapper binaries), install or use Gradle `9.3.1` with JDK 21 (required by Robolectric `4.16.1` for Android SDK 36):
 
 ```bash
 # 1. Decode the debug keystore (first time only)
