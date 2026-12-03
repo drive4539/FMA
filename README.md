@@ -54,12 +54,13 @@ Generated Debug APK path:
 
 This repository includes two GitHub Actions workflows in `.github/workflows/`:
 
-### 1. Debug APK CI (`.github/workflows/android-ci.yml`)
+### 1. Automatic Debug APK CI & Release (`.github/workflows/android-ci.yml`)
 - **Triggers:** Every push or pull request to `main`, or manual trigger (`workflow_dispatch`).
 - **Actions:** Runs `:app:testDebugUnitTest`, builds `:app:assembleDebug`, and uploads `fma-debug-apk` (`app-debug.apk`) as a downloadable workflow artifact.
+- **Automatic GitHub Release (`main` branch only):** Whenever a push to `main` (or manual run on `main`) passes all tests and builds the APK, the workflow automatically creates and publishes a GitHub Release tagged `v1.0.<run_number>` with `app-debug.apk` attached directly on the **Releases** page.
 
-### 2. GitHub Release APK (`.github/workflows/android-release.yml`)
-- **Triggers:** Pushing any version tag matching `v*` (such as `v1.0.0`, `v1.0.1`, `v1.0.2`), or manual trigger (`workflow_dispatch` with an optional `tag_name`).
+### 2. Tag-Based & Signed Release APK (`.github/workflows/android-release.yml`)
+- **Triggers:** Pushing any custom version tag matching `v*` (such as `v2.0.0`), or manual trigger (`workflow_dispatch` with an optional `tag_name`).
 - **Behavior:** Runs `:app:testDebugUnitTest`, builds `:app:assembleDebug`, uploads `fma-debug-apk` as a workflow artifact, and publishes a **GitHub Release** with `app-debug.apk` attached directly as a downloadable APK.
 - **Optional Signed Release APK Secrets** (*Repository Settings -> Secrets and variables -> Actions*):
   If all three secrets below are configured, the workflow will also build and attach a signed `app-release.apk` alongside `app-debug.apk`:
