@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,6 +21,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.*
 import com.example.data.local.*
@@ -30,6 +32,7 @@ import com.example.ui.viewmodel.DashboardUiState
 import com.example.ui.viewmodel.SecuritySettingsUiState
 import com.example.ui.viewmodel.SettingsSecurityViewModel
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     dashState: DashboardUiState,
@@ -114,6 +117,16 @@ fun SettingsScreen(
         }
     }
 
+    fun launchSaf(action: () -> Unit) {
+        try {
+            action()
+        } catch (_: ActivityNotFoundException) {
+            secVm.showStatus("No file manager / document picker available on this device.")
+        } catch (e: Exception) {
+            secVm.showStatus(e.localizedMessage ?: "Unable to open file picker.")
+        }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -161,7 +174,7 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(s.currency, style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("BDT" to "৳", "USD" to "$", "EUR" to "€", "GBP" to "£", "INR" to "₹").forEach { (code, sym) ->
                         FilterChip(
                             selected = settings.currencyCode == code,
@@ -172,7 +185,7 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(s.dateFormat, style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     AppDateFormat.entries.forEach { df ->
                         FilterChip(
                             selected = settings.dateFormat == df,
@@ -183,7 +196,7 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(s.appearanceTheme, style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = settings.themeMode == ThemeMode.SYSTEM, onClick = { secVm.setThemeMode(ThemeMode.SYSTEM) }, label = { Text(s.themeSystem) })
                     FilterChip(selected = settings.themeMode == ThemeMode.LIGHT, onClick = { secVm.setThemeMode(ThemeMode.LIGHT) }, label = { Text(s.themeLight) })
                     FilterChip(selected = settings.themeMode == ThemeMode.DARK, onClick = { secVm.setThemeMode(ThemeMode.DARK) }, label = { Text(s.themeDark) })
@@ -234,7 +247,7 @@ fun SettingsScreen(
                         )
                     }
                     Text(s.autoLockDelay, style = MaterialTheme.typography.labelMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(0 to "Immediate", 60 to "60s", 300 to "5m").forEach { (sec, lbl) ->
                             FilterChip(
                                 selected = settings.autoLockSeconds == sec,
@@ -271,10 +284,10 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = { showCategoryManager = true }, modifier = Modifier.weight(1f)) {
-                        Text(s.categoryManagement, maxLines = 1)
+                        Text(s.categoryManagement, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(onClick = { showQuickActionManager = true }, modifier = Modifier.weight(1f)) {
-                        Text(s.manageShortcuts, maxLines = 1)
+                        Text(s.manageShortcuts, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -298,18 +311,18 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
-                        onClick = { createEncBackupLauncher.launch("fma_backup_${System.currentTimeMillis()}.fmaenc") },
+                        onClick = { launchSaf { createEncBackupLauncher.launch("fma_backup_${System.currentTimeMillis()}.fmaenc") } },
                         enabled = backupPassphrase.length >= 4 && !secState.isBusy,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(s.backupNowLocal, maxLines = 1)
+                        Text(s.backupNowLocal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
-                        onClick = { restoreEncBackupLauncher.launch(arrayOf("*/*")) },
+                        onClick = { launchSaf { restoreEncBackupLauncher.launch(arrayOf("*/*")) } },
                         enabled = backupPassphrase.length >= 4 && !secState.isBusy,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(s.restoreFromFile, maxLines = 1)
+                        Text(s.restoreFromFile, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (localMeta != null) {
@@ -365,30 +378,30 @@ fun SettingsScreen(
             FmaCard(modifier = Modifier.fillMaxWidth()) {
                 Text(s.exportReports, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = exportTypeFilter == null, onClick = { exportTypeFilter = null }, label = { Text(s.all) })
                     FilterChip(selected = exportTypeFilter == TransactionType.INCOME, onClick = { exportTypeFilter = TransactionType.INCOME }, label = { Text(s.income) })
                     FilterChip(selected = exportTypeFilter == TransactionType.EXPENSE, onClick = { exportTypeFilter = TransactionType.EXPENSE }, label = { Text(s.expense) })
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilledTonalButton(onClick = { exportPdfLauncher.launch("fma_statement.pdf") }, modifier = Modifier.weight(1f)) {
-                        Text(s.exportPdf, maxLines = 1)
+                    FilledTonalButton(onClick = { launchSaf { exportPdfLauncher.launch("fma_statement.pdf") } }, modifier = Modifier.weight(1f)) {
+                        Text(s.exportPdf, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    FilledTonalButton(onClick = { exportXlsxLauncher.launch("fma_ledger.xlsx") }, modifier = Modifier.weight(1f)) {
-                        Text(s.exportExcel, maxLines = 1)
+                    FilledTonalButton(onClick = { launchSaf { exportXlsxLauncher.launch("fma_ledger.xlsx") } }, modifier = Modifier.weight(1f)) {
+                        Text(s.exportExcel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { exportCsvLauncher.launch("fma_ledger.csv") }, modifier = Modifier.weight(1f)) {
-                        Text(s.exportCsv, maxLines = 1)
+                    OutlinedButton(onClick = { launchSaf { exportCsvLauncher.launch("fma_ledger.csv") } }, modifier = Modifier.weight(1f)) {
+                        Text(s.exportCsv, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    OutlinedButton(onClick = { exportJsonLauncher.launch("fma_export.json") }, modifier = Modifier.weight(1f)) {
-                        Text(s.exportJson, maxLines = 1)
+                    OutlinedButton(onClick = { launchSaf { exportJsonLauncher.launch("fma_export.json") } }, modifier = Modifier.weight(1f)) {
+                        Text(s.exportJson, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    OutlinedButton(onClick = { importJsonLauncher.launch(arrayOf("application/json", "*/*")) }, modifier = Modifier.weight(1f)) {
-                        Text(s.importData, maxLines = 1)
+                    OutlinedButton(onClick = { launchSaf { importJsonLauncher.launch(arrayOf("application/json", "*/*")) } }, modifier = Modifier.weight(1f)) {
+                        Text(s.importData, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

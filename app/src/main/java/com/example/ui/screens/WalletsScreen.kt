@@ -29,6 +29,7 @@ import com.example.ui.components.*
 import com.example.ui.theme.ChartPalette
 import com.example.ui.theme.LocalFmaColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WalletsScreen(
     state: com.example.ui.viewmodel.DashboardUiState,
@@ -185,13 +186,15 @@ fun WalletsScreen(
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         TextButton(onClick = { editingWallet = wallet }) { Text(s.edit) }
                         TextButton(onClick = { adjustingWallet = wallet }) { Text(s.adjustBalance) }
                         if (isCard) {
                             TextButton(onClick = onOpenCardPayment) { Text(s.payCreditCard) }
                         }
-                        Spacer(modifier = Modifier.weight(1f))
                         TextButton(onClick = { onToggleArchive(wallet) }) {
                             Text(if (wallet.isArchived) s.unarchiveWallet else s.archiveWallet)
                         }

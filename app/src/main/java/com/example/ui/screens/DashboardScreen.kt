@@ -294,34 +294,70 @@ fun DashboardScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    KpiMiniCard(
-                        title = s.totalSavings,
-                        amountPoisha = state.netWorth.totalSavingsPoisha + state.netWorth.totalDepositsPoisha,
-                        currencySymbol = sym,
-                        privacyMode = privacy,
-                        accent = fmaColors.savings,
-                        icon = Icons.Rounded.Savings,
-                        modifier = Modifier.weight(1f)
-                    )
-                    KpiMiniCard(
-                        title = s.moneyLent,
-                        amountPoisha = state.netWorth.totalMoneyLentPoisha,
-                        currencySymbol = sym,
-                        privacyMode = privacy,
-                        accent = MaterialTheme.colorScheme.primary,
-                        icon = Icons.Rounded.CallMade,
-                        modifier = Modifier.weight(1f)
-                    )
-                    KpiMiniCard(
-                        title = s.moneyBorrowed,
-                        amountPoisha = state.netWorth.totalMoneyBorrowedPoisha,
-                        currencySymbol = sym,
-                        privacyMode = privacy,
-                        accent = fmaColors.warning,
-                        icon = Icons.Rounded.CallReceived,
-                        modifier = Modifier.weight(1f)
-                    )
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    if (maxWidth < 400.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            KpiMiniCard(
+                                title = s.totalSavings,
+                                amountPoisha = state.netWorth.totalSavingsPoisha + state.netWorth.totalDepositsPoisha,
+                                currencySymbol = sym,
+                                privacyMode = privacy,
+                                accent = fmaColors.savings,
+                                icon = Icons.Rounded.Savings,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                KpiMiniCard(
+                                    title = s.moneyLent,
+                                    amountPoisha = state.netWorth.totalMoneyLentPoisha,
+                                    currencySymbol = sym,
+                                    privacyMode = privacy,
+                                    accent = MaterialTheme.colorScheme.primary,
+                                    icon = Icons.Rounded.CallMade,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                KpiMiniCard(
+                                    title = s.moneyBorrowed,
+                                    amountPoisha = state.netWorth.totalMoneyBorrowedPoisha,
+                                    currencySymbol = sym,
+                                    privacyMode = privacy,
+                                    accent = fmaColors.warning,
+                                    icon = Icons.Rounded.CallReceived,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    } else {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            KpiMiniCard(
+                                title = s.totalSavings,
+                                amountPoisha = state.netWorth.totalSavingsPoisha + state.netWorth.totalDepositsPoisha,
+                                currencySymbol = sym,
+                                privacyMode = privacy,
+                                accent = fmaColors.savings,
+                                icon = Icons.Rounded.Savings,
+                                modifier = Modifier.weight(1f)
+                            )
+                            KpiMiniCard(
+                                title = s.moneyLent,
+                                amountPoisha = state.netWorth.totalMoneyLentPoisha,
+                                currencySymbol = sym,
+                                privacyMode = privacy,
+                                accent = MaterialTheme.colorScheme.primary,
+                                icon = Icons.Rounded.CallMade,
+                                modifier = Modifier.weight(1f)
+                            )
+                            KpiMiniCard(
+                                title = s.moneyBorrowed,
+                                amountPoisha = state.netWorth.totalMoneyBorrowedPoisha,
+                                currencySymbol = sym,
+                                privacyMode = privacy,
+                                accent = fmaColors.warning,
+                                icon = Icons.Rounded.CallReceived,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
         }

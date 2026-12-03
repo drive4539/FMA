@@ -359,7 +359,7 @@ fun TransactionsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AddRecurringDialog(
     wallets: List<WalletEntity>,
@@ -401,7 +401,7 @@ private fun AddRecurringDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         RecurrenceFrequency.entries.forEach { freq ->
                             FilterChip(
                                 selected = frequency == freq,
@@ -410,7 +410,7 @@ private fun AddRecurringDialog(
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         wallets.take(3).forEach { w ->
                             FilterChip(selected = walletId == w.id, onClick = { walletId = w.id }, label = { Text(w.name, maxLines = 1) })
                         }

@@ -280,6 +280,7 @@ fun LoansScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SavingsScreen(
     state: PlanningUiState,
@@ -362,14 +363,17 @@ fun SavingsScreen(
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
                         FilledTonalButton(onClick = { movementDialog = sg.goal to SavingsDirection.DEPOSIT }) {
                             Text(s.addContribution)
                         }
                         OutlinedButton(onClick = { movementDialog = sg.goal to SavingsDirection.WITHDRAW }) {
                             Text(s.withdrawContribution)
                         }
-                        Spacer(modifier = Modifier.weight(1f))
                         IconButton(onClick = { onDeleteGoal(sg.goal.id) }) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = s.delete)
                         }

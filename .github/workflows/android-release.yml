@@ -63,6 +63,22 @@ jobs:
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon
 
+      - name: Validate Universal Debug APK
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          BUILD_TOOLS_DIR="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          echo "Using build-tools: $BUILD_TOOLS_DIR"
+          BADGING="$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK")"
+          echo "$BADGING" | grep -E "package:|minSdkVersion:|targetSdkVersion:|native-code:"
+          echo "$BADGING" | grep -q "minSdkVersion:'26'"
+          echo "$BADGING" | grep -q "targetSdkVersion:'36'"
+          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
+            echo "$BADGING" | grep -q "$abi" || { echo "Missing ABI: $abi"; exit 1; }
+          done
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK"
+          "$BUILD_TOOLS_DIR/zipalign" -c -P 16 4 "$APK"
+
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:

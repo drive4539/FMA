@@ -1,10 +1,11 @@
 package com.example.ui.components
 
+import android.content.ActivityNotFoundException
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
-import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -271,23 +272,53 @@ fun AiReceiptScannerDialog(
 
     var selectedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var localMediaError by remember { mutableStateOf<String?>(null) }
 
     fun loadScaledBitmap(uri: Uri): Bitmap? {
         return try {
-            val raw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, _, _ ->
+            val maxDim = 1280
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
                     decoder.isMutableRequired = true
+                    val w = info.size.width
+                    val h = info.size.height
+                    if (w > 0 && h > 0) {
+                        val ratio = minOf(maxDim.toFloat() / w, maxDim.toFloat() / h, 1f)
+                        if (ratio < 1f) {
+                            decoder.setTargetSize(
+                                (w * ratio).toInt().coerceAtLeast(1),
+                                (h * ratio).toInt().coerceAtLeast(1)
+                            )
+                        }
+                    }
                 }
             } else {
-                @Suppress("DEPRECATION")
-                MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+                val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, boundsOpts)
+                }
+                var sampleSize = 1
+                val w = boundsOpts.outWidth
+                val h = boundsOpts.outHeight
+                while (w / sampleSize > maxDim || h / sampleSize > maxDim) {
+                    sampleSize *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                val sampled = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, decodeOpts)
+                } ?: return null
+                val ratio = minOf(maxDim.toFloat() / sampled.width, maxDim.toFloat() / sampled.height, 1f)
+                if (ratio < 1f) {
+                    Bitmap.createScaledBitmap(
+                        sampled,
+                        (sampled.width * ratio).toInt().coerceAtLeast(1),
+                        (sampled.height * ratio).toInt().coerceAtLeast(1),
+                        true
+                    )
+                } else sampled
             }
-            val maxDim = 1280
-            val ratio = minOf(maxDim.toFloat() / raw.width, maxDim.toFloat() / raw.height, 1f)
-            if (ratio < 1f) {
-                Bitmap.createScaledBitmap(raw, (raw.width * ratio).toInt(), (raw.height * ratio).toInt(), true)
-            } else raw
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
+            localMediaError = "Could not load the selected image on this device."
             null
         }
     }
@@ -296,6 +327,7 @@ fun AiReceiptScannerDialog(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
+            localMediaError = null
             selectedBitmap = loadScaledBitmap(uri)
         }
     }
@@ -305,6 +337,7 @@ fun AiReceiptScannerDialog(
     ) { success ->
         val uri = tempCameraUri
         if (success && uri != null) {
+            localMediaError = null
             selectedBitmap = loadScaledBitmap(uri)
         }
     }
@@ -337,9 +370,15 @@ fun AiReceiptScannerDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
+                            try {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            } catch (_: ActivityNotFoundException) {
+                                localMediaError = "No photo picker available on this device."
+                            } catch (e: Exception) {
+                                localMediaError = e.localizedMessage ?: "Unable to open photo picker."
+                            }
                         },
                         modifier = Modifier.weight(1f)
                     ) {
@@ -349,17 +388,38 @@ fun AiReceiptScannerDialog(
                     }
                     OutlinedButton(
                         onClick = {
-                            val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
-                            val file = File(dir, "receipt_${System.currentTimeMillis()}.jpg")
-                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                            tempCameraUri = uri
-                            cameraLauncher.launch(uri)
+                            try {
+                                val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
+                                val file = File(dir, "receipt_${System.currentTimeMillis()}.jpg")
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                tempCameraUri = uri
+                                cameraLauncher.launch(uri)
+                            } catch (_: ActivityNotFoundException) {
+                                localMediaError = "No camera app available on this device."
+                            } catch (e: Exception) {
+                                localMediaError = e.localizedMessage ?: "Unable to open camera."
+                            }
                         },
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.CameraAlt, contentDescription = s.captureReceiptCamera, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(s.captureReceiptCamera, maxLines = 1)
+                    }
+                }
+
+                localMediaError?.let { err ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = err,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(10.dp)
+                        )
                     }
                 }
 

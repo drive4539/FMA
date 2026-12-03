@@ -61,6 +61,10 @@ class SettingsSecurityViewModel(application: Application) : AndroidViewModel(app
         _statusMessage.value = null
     }
 
+    fun showStatus(message: String) {
+        _statusMessage.value = message
+    }
+
     fun onAppBackgrounded() {
         viewModelScope.launch {
             settingsStore.setLastBackgroundAt(System.currentTimeMillis())

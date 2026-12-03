@@ -26,7 +26,7 @@
 - **UI:** Jetpack Compose + Material Design 3
 - **Database & Preferences:** Room (KSP) + Jetpack DataStore
 - **AI:** Firebase AI Logic (`com.google.firebase:firebase-ai`) + Firebase App Check
-- **Build System:** Android Gradle Plugin `9.1.1`, Gradle `9.3.1`, `compileSdk 36`, `targetSdk 36`, `minSdk 24`
+- **Build System:** Android Gradle Plugin `9.1.1`, Gradle `9.3.1`, `compileSdk 36`, `targetSdk 36`, `minSdk 26` (Universal ABIs: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`)
 
 ---
 
