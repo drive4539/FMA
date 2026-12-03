@@ -34,4 +34,27 @@ class SecurityBackupRobolectricTest {
         }
         assertTrue(failed)
     }
+
+    @Test
+    fun `moshi codegen serializes and deserializes full backup payload`() {
+        val moshi = com.squareup.moshi.Moshi.Builder().build()
+        val adapter = moshi.adapter(com.example.data.backup.FullBackupPayload::class.java)
+        val payload = com.example.data.backup.FullBackupPayload(
+            schemaVersion = 1,
+            wallets = listOf(
+                com.example.data.local.WalletEntity(
+                    id = "w1",
+                    name = "Cash",
+                    type = com.example.data.local.WalletType.CASH,
+                    openingBalancePoisha = 250000L
+                )
+            )
+        )
+        val json = adapter.toJson(payload)
+        val restored = adapter.fromJson(json)
+        assertNotNull(restored)
+        assertEquals(1, restored!!.wallets.size)
+        assertEquals("Cash", restored.wallets.first().name)
+        assertEquals(250000L, restored.wallets.first().openingBalancePoisha)
+    }
 }

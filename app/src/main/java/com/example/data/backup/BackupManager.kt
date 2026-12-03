@@ -4,7 +4,6 @@ import com.example.core.SecurityCrypto
 import com.example.data.local.*
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -50,7 +49,6 @@ class BackupManager(
     private val db: FmaDatabase
 ) {
     private val moshi: Moshi = Moshi.Builder()
-        .addLast(KotlinJsonAdapterFactory())
         .build()
 
     private val adapter = moshi.adapter(FullBackupPayload::class.java)
