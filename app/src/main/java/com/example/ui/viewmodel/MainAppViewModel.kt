@@ -4,8 +4,10 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.AppLanguage
 import com.example.core.DateRangeFilter
 import com.example.core.DateTimeUtils
+import com.example.core.NetworkUtils
 import com.example.data.ai.ParsedReceiptResult
 import com.example.data.ai.ParsedSmsResult
 import com.example.data.local.*
@@ -371,6 +373,14 @@ class MainAppViewModel(application: Application) : AndroidViewModel(application)
     // AI SMS Parser
     fun parseSmsWithAi(smsText: String) {
         if (smsText.isBlank()) return
+        if (!NetworkUtils.isOnline(getApplication())) {
+            val isBn = uiState.value.settings.language == AppLanguage.BN
+            _smsState.value = AiTaskState.Error(
+                if (isBn) "ইন্টারনেট সংযোগ নেই। এআই দিয়ে এসএমএস বিশ্লেষণ করতে ইন্টারনেট চালু করুন।"
+                else "No internet connection. Connect to the internet to parse SMS with AI."
+            )
+            return
+        }
         viewModelScope.launch {
             _smsState.value = AiTaskState.Loading
             val res = aiService.parseSms(
@@ -396,6 +406,14 @@ class MainAppViewModel(application: Application) : AndroidViewModel(application)
 
     // AI Receipt Scanner
     fun scanReceiptWithAi(bitmap: Bitmap) {
+        if (!NetworkUtils.isOnline(getApplication())) {
+            val isBn = uiState.value.settings.language == AppLanguage.BN
+            _receiptState.value = AiTaskState.Error(
+                if (isBn) "ইন্টারনেট সংযোগ নেই। রসিদ স্ক্যান করতে ইন্টারনেট চালু করুন।"
+                else "No internet connection. Connect to the internet to scan receipts with AI."
+            )
+            return
+        }
         viewModelScope.launch {
             _receiptState.value = AiTaskState.Loading
             val res = aiService.scanReceipt(bitmap, uiState.value.categories)

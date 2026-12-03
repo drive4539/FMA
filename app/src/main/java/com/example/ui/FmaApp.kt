@@ -1,6 +1,11 @@
 package com.example.ui
 
+import android.graphics.Color as AndroidColor
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -8,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -15,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.DateTimeUtils
 import com.example.core.LocalStrings
 import com.example.core.stringsFor
+import com.example.ui.theme.ThemeMode
 import com.example.data.local.LoanStatus
 import com.example.data.local.RecurrenceStatus
 import com.example.data.local.TransactionEntity
@@ -54,6 +61,30 @@ fun FmaApp(
 
     val settings = secState.settings
     val strings = stringsFor(settings.language)
+    val context = LocalContext.current
+    val systemInDark = isSystemInDarkTheme()
+    val useDarkSystemBars = when (settings.themeMode) {
+        ThemeMode.SYSTEM -> systemInDark
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+
+    DisposableEffect(context, useDarkSystemBars) {
+        val activity = context as? ComponentActivity
+        activity?.enableEdgeToEdge(
+            statusBarStyle = if (useDarkSystemBars) {
+                SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+            },
+            navigationBarStyle = if (useDarkSystemBars) {
+                SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+            }
+        )
+        onDispose {}
+    }
 
     CompositionLocalProvider(LocalStrings provides strings) {
         FmaTheme(

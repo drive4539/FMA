@@ -3,8 +3,10 @@ package com.example.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.AppLanguage
 import com.example.core.DateRangeFilter
 import com.example.core.DateTimeUtils
+import com.example.core.NetworkUtils
 import com.example.data.ai.BudgetSuggestionItem
 import com.example.data.local.*
 import com.example.domain.*
@@ -129,6 +131,14 @@ class PlanningViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun generateAiBudgetSuggestions() {
+        if (!NetworkUtils.isOnline(getApplication())) {
+            val isBn = uiState.value.settings.language == AppLanguage.BN
+            _aiBudgetState.value = AiTaskState.Error(
+                if (isBn) "ইন্টারনেট সংযোগ নেই। এআই বাজেট পরামর্শ পেতে ইন্টারনেট চালু করুন।"
+                else "No internet connection. Connect to the internet to generate AI budget suggestions."
+            )
+            return
+        }
         viewModelScope.launch {
             _aiBudgetState.value = AiTaskState.Loading
             val state = uiState.value

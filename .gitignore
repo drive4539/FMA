@@ -1,18 +1,51 @@
+# Gradle & Kotlin
 *.iml
 .gradle
+.gradle/
 .kotlin
-/local.properties
+.kotlin/
+/build
+build/
+/app/build
+app/build/
+
+# Android Studio / IntelliJ IDEA
 /.idea/caches
 /.idea/libraries
 /.idea/modules.xml
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
-.DS_Store
-/build
 /captures
 .externalNativeBuild
 .cxx
+
+# Local configuration & secrets (NEVER commit secrets or keys)
 local.properties
+/local.properties
 .env
+.env.*
+!.env.example
+key.properties
+
+# Keystores & signing credentials (debug.keystore.base64 is kept for CI debug builds)
 debug.keystore
+my-upload-key.jks
+*.jks
+*.keystore
+*.p12
+*.pk8
+*.pem
+
+# Build outputs & archives
+*.apk
+*.aab
+*.apks
+app/release/
+/.build-outputs/
+/.aistudio/
+
+# OS & logs
+.DS_Store
+Thumbs.db
+*.log

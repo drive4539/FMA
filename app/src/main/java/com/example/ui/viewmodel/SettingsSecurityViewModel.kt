@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.AppDateFormat
 import com.example.core.AppLanguage
+import com.example.core.NetworkUtils
 import com.example.core.SecurityCrypto
 import com.example.data.export.ExportManager
 import com.example.data.local.*
@@ -223,6 +224,15 @@ class SettingsSecurityViewModel(application: Application) : AndroidViewModel(app
     }
 
     fun syncToGoogleDrive(passphrase: String) {
+        if (!NetworkUtils.isOnline(getApplication())) {
+            val isBn = uiState.value.settings.language == AppLanguage.BN
+            _statusMessage.value = if (isBn) {
+                "ইন্টারনেট সংযোগ নেই। Google Drive-এ সিঙ্ক করতে ইন্টারনেট চালু করুন।"
+            } else {
+                "No internet connection. Connect to the internet to sync with Google Drive."
+            }
+            return
+        }
         viewModelScope.launch {
             _isBusy.value = true
             val token = uiState.value.settings.driveAccessToken
@@ -236,6 +246,15 @@ class SettingsSecurityViewModel(application: Application) : AndroidViewModel(app
     }
 
     fun restoreFromGoogleDrive(passphrase: String) {
+        if (!NetworkUtils.isOnline(getApplication())) {
+            val isBn = uiState.value.settings.language == AppLanguage.BN
+            _statusMessage.value = if (isBn) {
+                "ইন্টারনেট সংযোগ নেই। Google Drive থেকে পুনরুদ্ধার করতে ইন্টারনেট চালু করুন।"
+            } else {
+                "No internet connection. Connect to the internet to restore from Google Drive."
+            }
+            return
+        }
         viewModelScope.launch {
             _isBusy.value = true
             val token = uiState.value.settings.driveAccessToken
