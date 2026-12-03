@@ -58,28 +58,23 @@ This repository includes two GitHub Actions workflows in `.github/workflows/`:
 - **Triggers:** Every push or pull request to `main`, or manual trigger (`workflow_dispatch`).
 - **Actions:** Runs `:app:testDebugUnitTest`, builds `:app:assembleDebug`, and uploads `fma-debug-apk` (`app-debug.apk`) as a downloadable workflow artifact.
 
-### 2. Signed Release APK & GitHub Release (`.github/workflows/android-release.yml`)
-- **Triggers:** Pushing any version tag matching `v*` (for example `v1.0.0`), or manual trigger (`workflow_dispatch`).
-- **Required GitHub Secrets** (*Repository Settings -> Secrets and variables -> Actions*):
+### 2. GitHub Release APK (`.github/workflows/android-release.yml`)
+- **Triggers:** Pushing any version tag matching `v*` (such as `v1.0.0`, `v1.0.1`, `v1.0.2`), or manual trigger (`workflow_dispatch` with an optional `tag_name`).
+- **Behavior:** Runs `:app:testDebugUnitTest`, builds `:app:assembleDebug`, uploads `fma-debug-apk` as a workflow artifact, and publishes a **GitHub Release** with `app-debug.apk` attached directly as a downloadable APK.
+- **Optional Signed Release APK Secrets** (*Repository Settings -> Secrets and variables -> Actions*):
+  If all three secrets below are configured, the workflow will also build and attach a signed `app-release.apk` alongside `app-debug.apk`:
   - `KEYSTORE_BASE64`: Base64-encoded `.jks` release keystore (must contain key alias **`upload`**).
   - `STORE_PASSWORD`: Keystore password.
   - `KEY_PASSWORD`: Key password for the `upload` key alias.
 
-Generate a release keystore locally (one time only, never commit it):
-
-```bash
-keytool -genkey -v -keystore my-upload-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
-base64 -w 0 my-upload-key.jks
-```
-
-Copy the single-line Base64 output into the `KEYSTORE_BASE64` GitHub Secret, then push a tag:
+Create and push a version tag to publish a release:
 
 ```bash
 git tag v1.0.0
 git push origin v1.0.0
 ```
 
-GitHub Actions will run tests, build the signed `app-release.apk`, upload it as an artifact, and attach it to a new **GitHub Release**.
+GitHub Actions will automatically build, verify, and attach `app-debug.apk` (and `app-release.apk` if signing secrets exist) to your **GitHub Releases** page.
 
 ---
 
