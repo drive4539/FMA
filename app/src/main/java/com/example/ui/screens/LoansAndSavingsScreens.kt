@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -12,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -22,7 +24,7 @@ import com.example.core.LocalStrings
 import com.example.data.local.*
 import com.example.domain.LoanSummary
 import com.example.ui.components.*
-import com.example.ui.theme.LocalFmaColors
+import com.example.ui.theme.*
 import com.example.ui.viewmodel.PlanningUiState
 
 @Composable
@@ -34,12 +36,12 @@ fun LoansScreen(
     modifier: Modifier = Modifier
 ) {
     val s = LocalStrings.current
-    val fmaColors = LocalFmaColors.current
+    val colors = MaterialTheme.fmaColors
     val sym = state.settings.currencySymbol
     val privacy = state.settings.privacyMode
 
     var activeDirection by remember { mutableStateOf(LoanDirection.LENT) }
-    var showAddDialog by remember { mutableStateOf(false) }
+    var showAddSheet by remember { mutableStateOf(false) }
     var repayTarget by remember { mutableStateOf<LoanSummary?>(null) }
     var historyTarget by remember { mutableStateOf<LoanSummary?>(null) }
 
@@ -48,97 +50,149 @@ fun LoansScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Surface(
+            color = colors.elevatedSurface,
+            shape = RoundedCornerShape(FmaRadius.md),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = FmaSpacing.screenHorizontal, vertical = FmaSpacing.sm)
         ) {
-            FilterChip(
-                selected = activeDirection == LoanDirection.LENT,
-                onClick = { activeDirection = LoanDirection.LENT },
-                label = { Text(s.lentTab) },
-                modifier = Modifier.weight(1f)
-            )
-            FilterChip(
-                selected = activeDirection == LoanDirection.BORROWED,
-                onClick = { activeDirection = LoanDirection.BORROWED },
-                label = { Text(s.borrowedTab) },
-                modifier = Modifier.weight(1f)
-            )
+            Row(
+                modifier = Modifier.padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(LoanDirection.LENT to s.lentTab, LoanDirection.BORROWED to s.borrowedTab).forEach { (dir, label) ->
+                    val selected = activeDirection == dir
+                    Surface(
+                        onClick = { activeDirection = dir },
+                        color = if (selected) colors.surface else Color.Transparent,
+                        shape = RoundedCornerShape(FmaRadius.sm),
+                        shadowElevation = if (selected && !colors.isDark) 1.dp else 0.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) colors.primaryText else colors.secondaryText
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(
+                start = FmaSpacing.screenHorizontal,
+                end = FmaSpacing.screenHorizontal,
+                top = FmaSpacing.sm,
+                bottom = FmaSpacing.bottomContentPadding
+            ),
+            verticalArrangement = Arrangement.spacedBy(FmaSpacing.md)
         ) {
             item {
-                Button(
-                    onClick = { showAddDialog = true },
-                    modifier = Modifier.fillMaxWidth().testTag("add_loan_btn")
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = s.addLoan)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(s.addLoan)
-                }
+                FMAButton(
+                    text = s.addLoan,
+                    icon = Icons.Rounded.Add,
+                    onClick = { showAddSheet = true },
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_loan_btn")
+                )
             }
 
             if (filteredLoans.isEmpty()) {
                 item {
-                    EmptyStateCard(
+                    FMAEmptyState(
                         icon = Icons.Rounded.Handshake,
                         title = if (activeDirection == LoanDirection.LENT) s.lentTab else s.borrowedTab,
                         subtitle = "Track partial repayments, due dates, and remaining balances without double counting.",
                         actionLabel = s.addLoan,
-                        onAction = { showAddDialog = true }
+                        onAction = { showAddSheet = true }
                     )
                 }
             } else {
                 items(filteredLoans, key = { it.loan.id }) { summary ->
                     val loan = summary.loan
                     val (badgeLbl, badgeBg, badgeFg) = when (summary.effectiveStatus) {
-                        LoanStatus.COMPLETED -> Triple(s.completed, fmaColors.incomeContainer, fmaColors.income)
-                        LoanStatus.OVERDUE -> Triple(s.overdue, fmaColors.expenseContainer, fmaColors.expense)
-                        LoanStatus.ACTIVE -> Triple(s.active, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
+                        LoanStatus.COMPLETED -> Triple(s.completed, colors.incomeContainer, colors.income)
+                        LoanStatus.OVERDUE -> Triple(s.overdue, colors.expenseContainer, colors.expense)
+                        LoanStatus.ACTIVE -> Triple(s.active, colors.savingsContainer, colors.savings)
                     }
 
-                    FmaCard(onClick = { historyTarget = summary }, modifier = Modifier.fillMaxWidth()) {
+                    FMACard(onClick = { historyTarget = summary }, modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(loan.contactName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = loan.contactName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.primaryText
+                                )
                                 Text(
                                     text = "${s.dueDate}: ${DateTimeUtils.formatDate(loan.dueDate, state.settings.dateFormat)}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = colors.secondaryText
                                 )
                             }
                             StatusBadge(label = badgeLbl, containerColor = badgeBg, contentColor = badgeFg)
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(FmaSpacing.md))
                         LinearProgressIndicator(
                             progress = { summary.progressFraction },
                             color = badgeFg,
-                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
+                            trackColor = colors.elevatedSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(CircleShape)
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(FmaSpacing.sm))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("${s.remaining}: ${CurrencyFormatter.formatPoisha(summary.remainingPoisha, sym, privacy)}", style = MaterialTheme.typography.bodySmall)
-                            Text("${s.principalAmount}: ${CurrencyFormatter.formatPoisha(summary.totalDuePoisha, sym, privacy)}", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                text = "${s.remaining}: ${CurrencyFormatter.formatPoisha(summary.remainingPoisha, sym, privacy)}",
+                                style = MaterialTheme.typography.bodySmall.merge(TabularFigureStyle),
+                                color = colors.primaryText,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "${s.principalAmount}: ${CurrencyFormatter.formatPoisha(summary.totalDuePoisha, sym, privacy)}",
+                                style = MaterialTheme.typography.bodySmall.merge(TabularFigureStyle),
+                                color = colors.secondaryText
+                            )
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             if (summary.remainingPoisha > 0L) {
-                                FilledTonalButton(onClick = { repayTarget = summary }) {
+                                FilledTonalButton(
+                                    onClick = { repayTarget = summary },
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = colors.accentContainer,
+                                        contentColor = colors.accent
+                                    )
+                                ) {
                                     Text(s.recordRepayment)
                                 }
                             }
                             Spacer(modifier = Modifier.weight(1f))
                             TextButton(
                                 onClick = { onDeleteLoan(loan.id) },
-                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                colors = ButtonDefaults.textButtonColors(contentColor = colors.expense)
                             ) { Text(s.delete) }
                         }
                     }
@@ -147,64 +201,59 @@ fun LoansScreen(
         }
     }
 
-    if (showAddDialog) {
+    if (showAddSheet) {
         var name by remember { mutableStateOf("") }
         var phone by remember { mutableStateOf("") }
         var principalText by remember { mutableStateOf("") }
         var interestText by remember { mutableStateOf("0") }
         var dueDaysText by remember { mutableStateOf("30") }
         var desc by remember { mutableStateOf("") }
+        val principal = CurrencyFormatter.parseInputToPoisha(principalText) ?: 0L
+        val bps = ((interestText.toDoubleOrNull() ?: 0.0) * 100).toInt()
 
-        AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            title = { Text(s.addLoan) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(s.contactName) }, singleLine = true)
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("${s.phoneNumber} (${s.optional})") }, singleLine = true)
-                    OutlinedTextField(
-                        value = principalText,
-                        onValueChange = { principalText = it },
-                        label = { Text("${s.principalAmount} ($sym)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = interestText,
-                            onValueChange = { interestText = it },
-                            label = { Text(s.interestRatePct) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = dueDaysText,
-                            onValueChange = { dueDaysText = it },
-                            label = { Text("Due in days") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text(s.description) }, singleLine = true)
-                }
-            },
-            confirmButton = {
-                val principal = CurrencyFormatter.parseInputToPoisha(principalText) ?: 0L
-                val bps = ((interestText.toDoubleOrNull() ?: 0.0) * 100).toInt()
-                Button(
+        FMABottomSheet(title = s.addLoan, onDismiss = { showAddSheet = false }) {
+            FMAInputField(value = name, onValueChange = { name = it }, label = s.contactName)
+            FMAInputField(value = phone, onValueChange = { phone = it }, label = "${s.phoneNumber} (${s.optional})")
+            FMAInputField(
+                value = principalText,
+                onValueChange = { principalText = it },
+                label = "${s.principalAmount} ($sym)",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
+                FMAInputField(
+                    value = interestText,
+                    onValueChange = { interestText = it },
+                    label = s.interestRatePct,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f)
+                )
+                FMAInputField(
+                    value = dueDaysText,
+                    onValueChange = { dueDaysText = it },
+                    label = "Due in days",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            FMAInputField(value = desc, onValueChange = { desc = it }, label = s.description)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FmaSpacing.md)) {
+                FMAOutlinedButton(text = s.cancel, onClick = { showAddSheet = false }, modifier = Modifier.weight(1f))
+                FMAButton(
+                    text = s.save,
                     onClick = {
                         val now = System.currentTimeMillis()
                         val due = DateTimeUtils.addDays(now, (dueDaysText.toIntOrNull() ?: 30).coerceAtLeast(1))
                         onSaveLoan(activeDirection, name, phone, principal, bps, now, due, desc, null)
-                        showAddDialog = false
+                        showAddSheet = false
                     },
-                    enabled = name.isNotBlank() && principal > 0L
-                ) { Text(s.save) }
-            },
-            dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text(s.cancel) } }
-        )
+                    enabled = name.isNotBlank() && principal > 0L,
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 
     repayTarget?.let { summary ->
@@ -213,70 +262,80 @@ fun LoansScreen(
         var walletId by remember { mutableStateOf(activeWallets.firstOrNull()?.id ?: "") }
         var reflect by remember { mutableStateOf(activeWallets.isNotEmpty()) }
         var notes by remember { mutableStateOf("") }
+        val amt = CurrencyFormatter.parseInputToPoisha(amountText) ?: 0L
 
-        AlertDialog(
-            onDismissRequest = { repayTarget = null },
-            title = { Text("${s.recordRepayment} — ${summary.loan.contactName}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { amountText = it },
-                        label = { Text("${s.amount} ($sym)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true
-                    )
-                    if (activeWallets.isNotEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = reflect, onCheckedChange = { reflect = it })
-                            Text(s.reflectInWallet, style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (reflect) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                activeWallets.take(3).forEach { w ->
-                                    FilterChip(selected = walletId == w.id, onClick = { walletId = w.id }, label = { Text(w.name, maxLines = 1) })
-                                }
-                            }
-                        }
-                    }
-                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(s.notes) }, singleLine = true)
+        FMABottomSheet(
+            title = s.recordRepayment,
+            subtitle = summary.loan.contactName,
+            onDismiss = { repayTarget = null }
+        ) {
+            FMAInputField(
+                value = amountText,
+                onValueChange = { amountText = it },
+                label = "${s.amount} ($sym)",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+            )
+            if (activeWallets.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = reflect, onCheckedChange = { reflect = it })
+                    Text(s.reflectInWallet, style = MaterialTheme.typography.bodySmall, color = colors.primaryText)
                 }
-            },
-            confirmButton = {
-                val amt = CurrencyFormatter.parseInputToPoisha(amountText) ?: 0L
-                Button(
+                if (reflect) {
+                    FMASelectorRow(
+                        items = activeWallets.map { it.id to it.name },
+                        selectedKey = walletId,
+                        onSelect = { walletId = it }
+                    )
+                }
+            }
+            FMAInputField(value = notes, onValueChange = { notes = it }, label = s.notes)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FmaSpacing.md)) {
+                FMAOutlinedButton(text = s.cancel, onClick = { repayTarget = null }, modifier = Modifier.weight(1f))
+                FMAButton(
+                    text = s.save,
                     onClick = {
                         onRecordRepayment(summary.loan, amt, walletId.takeIf { it.isNotBlank() }, reflect, notes)
                         repayTarget = null
                     },
-                    enabled = amt > 0L
-                ) { Text(s.save) }
-            },
-            dismissButton = { TextButton(onClick = { repayTarget = null }) { Text(s.cancel) } }
-        )
+                    enabled = amt > 0L,
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 
     historyTarget?.let { summary ->
         val payments = state.loanPayments.filter { it.loanId == summary.loan.id }
-        AlertDialog(
-            onDismissRequest = { historyTarget = null },
-            title = { Text("${summary.loan.contactName} — ${s.paymentHistory}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (payments.isEmpty()) {
-                        Text(s.noDataYet)
-                    } else {
-                        payments.forEach { p ->
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(DateTimeUtils.formatDate(p.paymentDate, state.settings.dateFormat), style = MaterialTheme.typography.bodySmall)
-                                AmountText(poisha = p.amountPoisha, currencySymbol = sym, privacyMode = privacy, style = MaterialTheme.typography.bodySmall)
-                            }
+        FMABottomSheet(
+            title = s.paymentHistory,
+            subtitle = summary.loan.contactName,
+            onDismiss = { historyTarget = null }
+        ) {
+            if (payments.isEmpty()) {
+                FMAEmptyState(
+                    icon = Icons.Rounded.ReceiptLong,
+                    title = s.noDataYet,
+                    subtitle = s.paymentHistory
+                )
+            } else {
+                FMACard {
+                    payments.forEachIndexed { idx, p ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(DateTimeUtils.formatDate(p.paymentDate, state.settings.dateFormat), style = MaterialTheme.typography.bodyMedium, color = colors.primaryText)
+                            FMAAmountText(poisha = p.amountPoisha, currencySymbol = sym, privacyMode = privacy, color = colors.income, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
                         }
+                        if (idx < payments.lastIndex) HorizontalDivider(color = colors.border)
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { historyTarget = null }) { Text(s.close) } }
-        )
+            }
+        }
     }
 }
 
@@ -290,7 +349,7 @@ fun SavingsScreen(
     modifier: Modifier = Modifier
 ) {
     val s = LocalStrings.current
-    val fmaColors = LocalFmaColors.current
+    val colors = MaterialTheme.fmaColors
     val sym = state.settings.currencySymbol
     val privacy = state.settings.privacyMode
 
@@ -299,20 +358,30 @@ fun SavingsScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(
+            start = FmaSpacing.screenHorizontal,
+            end = FmaSpacing.screenHorizontal,
+            top = FmaSpacing.md,
+            bottom = FmaSpacing.bottomContentPadding
+        ),
+        verticalArrangement = Arrangement.spacedBy(FmaSpacing.md)
     ) {
         item {
-            Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth().testTag("create_goal_btn")) {
-                Icon(Icons.Rounded.Add, contentDescription = s.createGoal)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(s.createGoal)
-            }
+            FMAButton(
+                text = s.createGoal,
+                icon = Icons.Rounded.Add,
+                onClick = { showCreate = true },
+                containerColor = colors.accent,
+                contentColor = colors.onAccent,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("create_goal_btn")
+            )
         }
 
         if (state.savingsSummaries.isEmpty()) {
             item {
-                EmptyStateCard(
+                FMAEmptyState(
                     icon = Icons.Rounded.Savings,
                     title = s.navSavings,
                     subtitle = "Create Emergency Fund, Eid Shopping, Travel, or Home Purchase savings goals.",
@@ -323,59 +392,83 @@ fun SavingsScreen(
         } else {
             items(state.savingsSummaries, key = { it.goal.id }) { sg ->
                 val contribs = state.savingsContributions.filter { it.goalId == sg.goal.id }
-                FmaCard(modifier = Modifier.fillMaxWidth()) {
+                FMACard(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text(sg.goal.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = sg.goal.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primaryText
+                            )
                             Text(
                                 text = "${s.targetDate}: ${DateTimeUtils.formatDate(sg.goal.targetDate, state.settings.dateFormat)}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = colors.secondaryText
                             )
                         }
                         StatusBadge(
                             label = "${sg.progressPercent.toInt()}%",
-                            containerColor = fmaColors.savingsContainer,
-                            contentColor = fmaColors.savings
+                            containerColor = colors.savingsContainer,
+                            contentColor = colors.savings
                         )
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(FmaSpacing.md))
                     LinearProgressIndicator(
                         progress = { (sg.progressPercent / 100f).coerceIn(0f, 1f) },
-                        color = fmaColors.savings,
-                        modifier = Modifier.fillMaxWidth().height(9.dp).clip(CircleShape)
+                        color = colors.savings,
+                        trackColor = colors.elevatedSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(CircleShape)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(FmaSpacing.sm))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${s.savedAmount}: ${CurrencyFormatter.formatPoisha(sg.savedPoisha, sym, privacy)}", style = MaterialTheme.typography.bodySmall)
-                        Text("${s.targetAmount}: ${CurrencyFormatter.formatPoisha(sg.goal.targetAmountPoisha, sym, privacy)}", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            text = "${s.savedAmount}: ${CurrencyFormatter.formatPoisha(sg.savedPoisha, sym, privacy)}",
+                            style = MaterialTheme.typography.bodySmall.merge(TabularFigureStyle),
+                            color = colors.primaryText,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "${s.targetAmount}: ${CurrencyFormatter.formatPoisha(sg.goal.targetAmountPoisha, sym, privacy)}",
+                            style = MaterialTheme.typography.bodySmall.merge(TabularFigureStyle),
+                            color = colors.secondaryText
+                        )
                     }
                     if (contribs.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "${s.contributionHistory}: ${contribs.size} entries",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = colors.secondaryText
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(FmaSpacing.sm))
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm),
                         verticalArrangement = Arrangement.Center
                     ) {
-                        FilledTonalButton(onClick = { movementDialog = sg.goal to SavingsDirection.DEPOSIT }) {
+                        FilledTonalButton(
+                            onClick = { movementDialog = sg.goal to SavingsDirection.DEPOSIT },
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = colors.accentContainer,
+                                contentColor = colors.accent
+                            )
+                        ) {
                             Text(s.addContribution)
                         }
                         OutlinedButton(onClick = { movementDialog = sg.goal to SavingsDirection.WITHDRAW }) {
-                            Text(s.withdrawContribution)
+                            Text(s.withdrawContribution, color = colors.primaryText)
                         }
                         IconButton(onClick = { onDeleteGoal(sg.goal.id) }) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = s.delete)
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = s.delete, tint = colors.expense)
                         }
                     }
                 }
@@ -387,41 +480,38 @@ fun SavingsScreen(
         var name by remember { mutableStateOf("") }
         var targetText by remember { mutableStateOf("") }
         var monthsText by remember { mutableStateOf("6") }
-        AlertDialog(
-            onDismissRequest = { showCreate = false },
-            title = { Text(s.createGoal) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(s.description) }, singleLine = true)
-                    OutlinedTextField(
-                        value = targetText,
-                        onValueChange = { targetText = it },
-                        label = { Text("${s.targetAmount} ($sym)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = monthsText,
-                        onValueChange = { monthsText = it },
-                        label = { Text(s.tenureMonths) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true
-                    )
-                }
-            },
-            confirmButton = {
-                val target = CurrencyFormatter.parseInputToPoisha(targetText) ?: 0L
-                Button(
+        val target = CurrencyFormatter.parseInputToPoisha(targetText) ?: 0L
+
+        FMABottomSheet(title = s.createGoal, onDismiss = { showCreate = false }) {
+            FMAInputField(value = name, onValueChange = { name = it }, label = s.description)
+            FMAInputField(
+                value = targetText,
+                onValueChange = { targetText = it },
+                label = "${s.targetAmount} ($sym)",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+            )
+            FMAInputField(
+                value = monthsText,
+                onValueChange = { monthsText = it },
+                label = s.tenureMonths,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FmaSpacing.md)) {
+                FMAOutlinedButton(text = s.cancel, onClick = { showCreate = false }, modifier = Modifier.weight(1f))
+                FMAButton(
+                    text = s.save,
                     onClick = {
                         val targetDate = DateTimeUtils.addMonths(System.currentTimeMillis(), monthsText.toIntOrNull() ?: 6)
-                        onSaveGoal(null, name, target, targetDate, 0xFF2563EBL)
+                        onSaveGoal(null, name, target, targetDate, 0xFF2E6CE6L)
                         showCreate = false
                     },
-                    enabled = name.isNotBlank() && target > 0L
-                ) { Text(s.save) }
-            },
-            dismissButton = { TextButton(onClick = { showCreate = false }) { Text(s.cancel) } }
-        )
+                    enabled = name.isNotBlank() && target > 0L,
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 
     movementDialog?.let { (goal, direction) ->
@@ -430,46 +520,47 @@ fun SavingsScreen(
         var walletId by remember { mutableStateOf(activeWallets.firstOrNull()?.id ?: "") }
         var reflect by remember { mutableStateOf(activeWallets.isNotEmpty()) }
         var notes by remember { mutableStateOf("") }
+        val amt = CurrencyFormatter.parseInputToPoisha(amountText) ?: 0L
 
-        AlertDialog(
-            onDismissRequest = { movementDialog = null },
-            title = { Text("${if (direction == SavingsDirection.DEPOSIT) s.addContribution else s.withdrawContribution} — ${goal.name}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { amountText = it },
-                        label = { Text("${s.amount} ($sym)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true
-                    )
-                    if (activeWallets.isNotEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = reflect, onCheckedChange = { reflect = it })
-                            Text(s.reflectInWallet, style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (reflect) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                activeWallets.take(3).forEach { w ->
-                                    FilterChip(selected = walletId == w.id, onClick = { walletId = w.id }, label = { Text(w.name, maxLines = 1) })
-                                }
-                            }
-                        }
-                    }
-                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(s.notes) }, singleLine = true)
+        FMABottomSheet(
+            title = if (direction == SavingsDirection.DEPOSIT) s.addContribution else s.withdrawContribution,
+            subtitle = goal.name,
+            onDismiss = { movementDialog = null }
+        ) {
+            FMAInputField(
+                value = amountText,
+                onValueChange = { amountText = it },
+                label = "${s.amount} ($sym)",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+            )
+            if (activeWallets.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = reflect, onCheckedChange = { reflect = it })
+                    Text(s.reflectInWallet, style = MaterialTheme.typography.bodySmall, color = colors.primaryText)
                 }
-            },
-            confirmButton = {
-                val amt = CurrencyFormatter.parseInputToPoisha(amountText) ?: 0L
-                Button(
+                if (reflect) {
+                    FMASelectorRow(
+                        items = activeWallets.map { it.id to it.name },
+                        selectedKey = walletId,
+                        onSelect = { walletId = it }
+                    )
+                }
+            }
+            FMAInputField(value = notes, onValueChange = { notes = it }, label = s.notes)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FmaSpacing.md)) {
+                FMAOutlinedButton(text = s.cancel, onClick = { movementDialog = null }, modifier = Modifier.weight(1f))
+                FMAButton(
+                    text = s.save,
                     onClick = {
                         onRecordMovement(goal, direction, amt, walletId.takeIf { it.isNotBlank() }, reflect, notes)
                         movementDialog = null
                     },
-                    enabled = amt > 0L
-                ) { Text(s.save) }
-            },
-            dismissButton = { TextButton(onClick = { movementDialog = null }) { Text(s.cancel) } }
-        )
+                    enabled = amt > 0L,
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 }

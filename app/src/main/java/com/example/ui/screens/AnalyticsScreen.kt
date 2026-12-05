@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material3.*
@@ -16,7 +17,7 @@ import com.example.core.*
 import com.example.data.local.TransactionType
 import com.example.domain.FinanceCalculator
 import com.example.ui.components.*
-import com.example.ui.theme.LocalFmaColors
+import com.example.ui.theme.*
 import com.example.ui.viewmodel.DashboardUiState
 import java.util.Calendar
 import java.util.TimeZone
@@ -27,24 +28,22 @@ fun AnalyticsScreen(
     modifier: Modifier = Modifier
 ) {
     val s = LocalStrings.current
-    val fmaColors = LocalFmaColors.current
+    val colors = MaterialTheme.fmaColors
     val sym = state.settings.currencySymbol
     val privacy = state.settings.privacyMode
     val isBn = state.settings.language == AppLanguage.BN
 
     var selectedFilter by remember { mutableStateOf(DateRangeFilter.THIS_MONTH) }
     var selectedWalletId by remember { mutableStateOf<String?>(null) }
-    var selectedCategoryId by remember { mutableStateOf<String?>(null) }
 
     val (startMs, endMs) = remember(selectedFilter, state.settings.timeZoneId) {
         DateTimeUtils.resolveRange(selectedFilter, timeZoneId = state.settings.timeZoneId)
     }
 
-    val filtered = remember(state.transactions, startMs, endMs, selectedWalletId, selectedCategoryId) {
+    val filtered = remember(state.transactions, startMs, endMs, selectedWalletId) {
         state.transactions.filter { tx ->
             tx.timestamp in startMs..endMs &&
-                (selectedWalletId == null || tx.walletId == selectedWalletId || tx.targetWalletId == selectedWalletId) &&
-                (selectedCategoryId == null || tx.categoryId == selectedCategoryId)
+                (selectedWalletId == null || tx.walletId == selectedWalletId || tx.targetWalletId == selectedWalletId)
         }
     }
 
@@ -96,11 +95,16 @@ fun AnalyticsScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(
+            start = FmaSpacing.screenHorizontal,
+            end = FmaSpacing.screenHorizontal,
+            top = FmaSpacing.md,
+            bottom = FmaSpacing.bottomContentPadding
+        ),
+        verticalArrangement = Arrangement.spacedBy(FmaSpacing.md)
     ) {
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
                 val options = listOf(
                     DateRangeFilter.TODAY to s.filterToday,
                     DateRangeFilter.THIS_WEEK to s.filterThisWeek,
@@ -109,81 +113,113 @@ fun AnalyticsScreen(
                     DateRangeFilter.THIS_YEAR to s.filterThisYear
                 )
                 items(options) { (f, lbl) ->
-                    FilterChip(selected = selectedFilter == f, onClick = { selectedFilter = f }, label = { Text(lbl) })
+                    val selected = selectedFilter == f
+                    FilterChip(
+                        selected = selected,
+                        onClick = { selectedFilter = f },
+                        label = {
+                            Text(
+                                text = lbl,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                            )
+                        },
+                        shape = CircleShape,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = if (colors.isDark) colors.accent else MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = if (colors.isDark) colors.onAccent else MaterialTheme.colorScheme.onPrimary,
+                            containerColor = colors.surface,
+                            labelColor = colors.secondaryText
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = colors.border,
+                            selectedBorderColor = Color.Transparent
+                        )
+                    )
                 }
             }
             if (state.wallets.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item {
-                        FilterChip(selected = selectedWalletId == null, onClick = { selectedWalletId = null }, label = { Text("${s.wallet}: ${s.all}") })
-                    }
-                    items(state.wallets.filter { !it.isArchived }, key = { it.id }) { w ->
-                        FilterChip(
-                            selected = selectedWalletId == w.id,
-                            onClick = { selectedWalletId = if (selectedWalletId == w.id) null else w.id },
-                            label = { Text(w.name) }
-                        )
-                    }
+                Spacer(modifier = Modifier.height(FmaSpacing.xs))
+                FMASelectorRow(
+                    items = listOf("" to "${s.wallet}: ${s.all}") +
+                        state.wallets.filter { !it.isArchived }.map { it.id to it.name },
+                    selectedKey = selectedWalletId ?: "",
+                    onSelect = { key -> selectedWalletId = key.takeIf { it.isNotBlank() } }
+                )
+            }
+        }
+
+        // Income & Expense Report KPI Row
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FmaSpacing.md)) {
+                FMACard(containerColor = colors.incomeContainer, borderColor = colors.income.copy(alpha = 0.25f), modifier = Modifier.weight(1f)) {
+                    Text(s.incomeReport, style = MaterialTheme.typography.labelSmall, color = colors.income)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    FMAAmountText(
+                        poisha = totalIncome,
+                        currencySymbol = sym,
+                        privacyMode = privacy,
+                        color = colors.income,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
+                FMACard(containerColor = colors.expenseContainer, borderColor = colors.expense.copy(alpha = 0.25f), modifier = Modifier.weight(1f)) {
+                    Text(s.expenseReport, style = MaterialTheme.typography.labelSmall, color = colors.expense)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    FMAAmountText(
+                        poisha = totalExpense,
+                        currencySymbol = sym,
+                        privacyMode = privacy,
+                        color = colors.expense,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                    )
                 }
             }
         }
 
-        // Income / Expense / Net Cash Flow Summary
+        // Net Worth Breakdown Card
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FmaCard(modifier = Modifier.weight(1f)) {
-                    Text(s.incomeReport, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    AmountText(poisha = totalIncome, currencySymbol = sym, privacyMode = privacy, color = fmaColors.income)
-                }
-                FmaCard(modifier = Modifier.weight(1f)) {
-                    Text(s.expenseReport, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    AmountText(poisha = totalExpense, currencySymbol = sym, privacyMode = privacy, color = fmaColors.expense)
-                }
-            }
-        }
-
-        // Net Worth Breakdown Report
-        item {
-            FmaCard(modifier = Modifier.fillMaxWidth()) {
-                Text(s.netWorthReport, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(8.dp))
-                ReportLine(s.totalBalance, state.netWorth.totalWalletAssetsPoisha, sym, privacy, fmaColors.income)
-                ReportLine(s.totalSavings, state.netWorth.totalSavingsPoisha + state.netWorth.totalDepositsPoisha, sym, privacy, fmaColors.savings)
-                ReportLine(s.moneyLent, state.netWorth.totalMoneyLentPoisha, sym, privacy, MaterialTheme.colorScheme.primary)
-                ReportLine(s.outstandingBalance, -state.netWorth.totalCreditCardDebtPoisha, sym, privacy, fmaColors.expense)
-                ReportLine(s.moneyBorrowed, -state.netWorth.totalMoneyBorrowedPoisha, sym, privacy, fmaColors.warning)
-                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-                ReportLine(s.totalNetWorth, state.netWorth.netWorthPoisha, sym, privacy, MaterialTheme.colorScheme.onSurface)
+            FMACard(modifier = Modifier.fillMaxWidth()) {
+                Text(s.netWorthReport, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.primaryText)
+                Spacer(modifier = Modifier.height(FmaSpacing.md))
+                ReportLine(s.totalBalance, state.netWorth.totalWalletAssetsPoisha, sym, privacy, colors.income)
+                ReportLine(s.totalSavings, state.netWorth.totalSavingsPoisha + state.netWorth.totalDepositsPoisha, sym, privacy, colors.savings)
+                ReportLine(s.moneyLent, state.netWorth.totalMoneyLentPoisha, sym, privacy, colors.accent)
+                ReportLine(s.outstandingBalance, -state.netWorth.totalCreditCardDebtPoisha, sym, privacy, colors.expense)
+                ReportLine(s.moneyBorrowed, -state.netWorth.totalMoneyBorrowedPoisha, sym, privacy, colors.warning)
+                HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = FmaSpacing.sm))
+                ReportLine(s.totalNetWorth, state.netWorth.netWorthPoisha, sym, privacy, colors.primaryText, bold = true)
             }
         }
 
         if (state.transactions.isEmpty()) {
             item {
-                EmptyStateCard(
+                FMAEmptyState(
                     icon = Icons.Rounded.BarChart,
-                    title = s.navAnalytics,
+                    title = s.navInsights,
                     subtitle = "Record transactions to unlock monthly comparisons, daily trends, and category reports."
                 )
             }
         } else {
             item {
-                FmaCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("6-Month Comparison", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.height(10.dp))
+                FMACard(modifier = Modifier.fillMaxWidth()) {
+                    Text("6-Month Comparison", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.primaryText)
+                    Spacer(modifier = Modifier.height(FmaSpacing.md))
                     IncomeExpenseBarChart(points = monthlyBars, currencySymbol = sym, privacyMode = privacy)
                 }
             }
 
             if (expenseSlices.isNotEmpty()) {
                 item {
-                    FmaCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(s.categoryReport, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Spacer(modifier = Modifier.height(10.dp))
+                    FMACard(modifier = Modifier.fillMaxWidth()) {
+                        Text(s.categoryReport, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.primaryText)
+                        Spacer(modifier = Modifier.height(FmaSpacing.md))
                         ExpenseDonutChart(slices = expenseSlices, currencySymbol = sym, privacyMode = privacy)
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(FmaSpacing.md))
+                        HorizontalDivider(color = colors.border)
+                        Spacer(modifier = Modifier.height(FmaSpacing.sm))
                         expenseSlices.forEach { slice ->
                             ReportLine(slice.label, slice.amountPoisha, sym, privacy, slice.color)
                         }
@@ -193,21 +229,21 @@ fun AnalyticsScreen(
 
             if (dailyTrend.size >= 2) {
                 item {
-                    FmaCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(s.cashFlowAnalysis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Spacer(modifier = Modifier.height(10.dp))
+                    FMACard(modifier = Modifier.fillMaxWidth()) {
+                        Text(s.cashFlowAnalysis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.primaryText)
+                        Spacer(modifier = Modifier.height(FmaSpacing.md))
                         CashFlowLineChart(valuesPoisha = dailyTrend, currencySymbol = sym, privacyMode = privacy)
                     }
                 }
             }
 
             item {
-                FmaCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(s.walletReport, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.height(8.dp))
+                FMACard(modifier = Modifier.fillMaxWidth()) {
+                    Text(s.walletReport, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.primaryText)
+                    Spacer(modifier = Modifier.height(FmaSpacing.sm))
                     state.wallets.filter { !it.isArchived }.forEach { w ->
                         val bal = state.walletBalances[w.id] ?: 0L
-                        ReportLine(w.name, bal, sym, privacy, if (bal < 0) fmaColors.expense else MaterialTheme.colorScheme.onSurface)
+                        ReportLine(w.name, bal, sym, privacy, if (bal < 0) colors.expense else colors.primaryText)
                     }
                 }
             }
@@ -221,13 +257,29 @@ private fun ReportLine(
     amountPoisha: Long,
     sym: String,
     privacy: Boolean,
-    color: Color
+    color: Color,
+    bold: Boolean = false
 ) {
+    val colors = MaterialTheme.fmaColors
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        AmountText(poisha = amountPoisha, currencySymbol = sym, privacyMode = privacy, color = color, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            text = label,
+            style = if (bold) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+            fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (bold) colors.primaryText else colors.secondaryText
+        )
+        FMAAmountText(
+            poisha = amountPoisha,
+            currencySymbol = sym,
+            privacyMode = privacy,
+            color = color,
+            style = (if (bold) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium)
+                .copy(fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold)
+        )
     }
 }

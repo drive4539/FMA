@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   build-and-release-apk:
-    name: Test, Build & Publish APK Release
+    name: Test, Build & Publish Signed Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -60,57 +60,36 @@ jobs:
       - name: Run unit and Robolectric tests
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
 
-      - name: Build Debug APK
+      - name: Build Debug APK (for testing)
         run: gradle :app:assembleDebug --no-daemon
 
-      - name: Validate Universal Debug APK
-        run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$APK"
-          BUILD_TOOLS_DIR="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
-          echo "Using build-tools: $BUILD_TOOLS_DIR"
-          BADGING="$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK")"
-          echo "$BADGING" | grep -E "package:|minSdkVersion:|targetSdkVersion:|native-code:"
-          echo "$BADGING" | grep -q "minSdkVersion:'26'"
-          echo "$BADGING" | grep -q "targetSdkVersion:'36'"
-          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
-            echo "$BADGING" | grep -q "$abi" || { echo "Missing ABI: $abi"; exit 1; }
-          done
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK"
-          "$BUILD_TOOLS_DIR/zipalign" -c -P 16 4 "$APK"
-
-      - name: Upload Debug APK artifact
+      - name: Upload Debug APK artifact (testing only)
         uses: actions/upload-artifact@v4
         with:
           name: fma-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 30
 
-      - name: Check optional release signing secrets
-        id: signing_check
+      - name: Verify release signing secrets are configured
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Release signing secrets are not configured; publishing app-debug.apk only."
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing required GitHub Secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) for signed release APK."
+            exit 1
           fi
 
-      - name: Decode release upload keystore from GitHub Secrets
-        if: steps.signing_check.outputs.enabled == 'true'
+      - name: Decode release signing keystore from GitHub Secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "${{ github.workspace }}/my-upload-key.jks"
           chmod 600 "${{ github.workspace }}/my-upload-key.jks"
 
-      - name: Build Signed Release APK
-        if: steps.signing_check.outputs.enabled == 'true'
+      - name: Build Optimized Signed Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -121,8 +100,23 @@ jobs:
         if: always()
         run: rm -f "${{ github.workspace }}/my-upload-key.jks"
 
-      - name: Upload Signed Release APK artifact
-        if: steps.signing_check.outputs.enabled == 'true'
+      - name: Validate Optimized Universal Release APK
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+          ls -lh "$APK"
+          BUILD_TOOLS_DIR="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          BADGING="$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK")"
+          echo "$BADGING" | grep -E "package:|minSdkVersion:|targetSdkVersion:|native-code:"
+          echo "$BADGING" | grep -q "minSdkVersion:'26'"
+          echo "$BADGING" | grep -q "targetSdkVersion:'36'"
+          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
+            echo "$BADGING" | grep -q "$abi" || { echo "Missing ABI: $abi"; exit 1; }
+          done
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK"
+          "$BUILD_TOOLS_DIR/zipalign" -c -P 16 4 "$APK"
+
+      - name: Upload Optimized Release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: fma-release-apk
@@ -130,21 +124,12 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Stage APK assets for GitHub Release
-        run: |
-          mkdir -p release-assets
-          cp app/build/outputs/apk/debug/app-debug.apk release-assets/app-debug.apk
-          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
-            cp app/build/outputs/apk/release/app-release.apk release-assets/app-release.apk
-          fi
-          ls -lh release-assets/
-
       - name: Notify if manual run has no release tag
         if: ${{ !startsWith(github.ref, 'refs/tags/v') && inputs.tag_name == '' }}
         run: |
           echo "::notice::Skipped creating a GitHub Release because no v* tag or manual tag_name was provided. Push a tag like v1.0.0 or enter tag_name when dispatching manually."
 
-      - name: Create GitHub Release with APK
+      - name: Create GitHub Release with Optimized Release APK
         if: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.tag_name != '' }}
         uses: softprops/action-gh-release@v3
         env:
@@ -154,5 +139,4 @@ jobs:
           name: ${{ inputs.release_name != '' && inputs.release_name || (inputs.tag_name != '' && inputs.tag_name || github.ref_name) }}
           generate_release_notes: true
           fail_on_unmatched_files: true
-          files: |
-            release-assets/*.apk
+          files: app/build/outputs/apk/release/app-release.apk

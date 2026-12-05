@@ -1,7 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -13,13 +16,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.example.core.BiometricHelper
 import com.example.core.LocalStrings
+import com.example.ui.theme.FmaDimensions
+import com.example.ui.theme.FmaSpacing
+import com.example.ui.theme.TabularFigureStyle
+import com.example.ui.theme.fmaColors
 
 @Composable
 fun PinLockScreen(
@@ -29,6 +38,7 @@ fun PinLockScreen(
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
+    val colors = MaterialTheme.fmaColors
     var entered by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
@@ -49,63 +59,103 @@ fun PinLockScreen(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+        color = colors.background
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(24.dp),
+                .padding(horizontal = FmaSpacing.xl, vertical = FmaSpacing.xxl),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Box(
                 modifier = Modifier
-                    .size(64.dp)
+                    .size(72.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(colors.accentContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Lock,
                     contentDescription = s.enterPin,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(30.dp)
+                    tint = colors.accent,
+                    modifier = Modifier.size(32.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(text = s.appName, style = MaterialTheme.typography.headlineMedium)
-            Spacer(modifier = Modifier.height(6.dp))
+
+            Spacer(modifier = Modifier.height(FmaSpacing.lg))
+
+            Text(
+                text = s.appName,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = colors.primaryText
+            )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = s.enterPin,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.secondaryText,
+                textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(24.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Spacer(modifier = Modifier.height(FmaSpacing.xxl))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 repeat(4) { idx ->
                     val filled = idx < entered.length
-                    Box(
+                    val isError = errorMsg != null
+                    val dotColor by animateColorAsState(
+                        targetValue = when {
+                            isError -> colors.expense
+                            filled -> colors.accent
+                            else -> colors.elevatedSurface
+                        },
+                        animationSpec = tween(160),
+                        label = "pinDotColor"
+                    )
+                    val scale by animateFloatAsState(
+                        targetValue = if (filled) 1.15f else 1f,
+                        animationSpec = tween(160),
+                        label = "pinDotScale"
+                    )
+                    Surface(
                         modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                            .size(16.dp)
+                            .scale(scale),
+                        shape = CircleShape,
+                        color = dotColor,
+                        border = BorderStroke(
+                            width = FmaDimensions.borderThin,
+                            color = when {
+                                isError -> colors.expense
+                                filled -> colors.accent
+                                else -> colors.border
+                            }
+                        )
+                    ) {}
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .height(36.dp)
+                    .padding(top = FmaSpacing.md),
+                contentAlignment = Alignment.Center
+            ) {
+                if (errorMsg != null) {
+                    Text(
+                        text = errorMsg ?: "",
+                        color = colors.expense,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
 
-            if (errorMsg != null) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = errorMsg ?: "",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(FmaSpacing.lg))
 
             val rows = listOf(
                 listOf("1", "2", "3"),
@@ -123,7 +173,7 @@ fun PinLockScreen(
                         when (key) {
                             "BIO" -> {
                                 if (biometricEnabled && biometricAvailable && context is FragmentActivity) {
-                                    FilledTonalIconButton(
+                                    Surface(
                                         onClick = {
                                             BiometricHelper.authenticate(
                                                 activity = context,
@@ -134,29 +184,53 @@ fun PinLockScreen(
                                                 onError = { errorMsg = it }
                                             )
                                         },
-                                        modifier = Modifier.size(68.dp).testTag("biometric_unlock_btn")
+                                        shape = CircleShape,
+                                        color = colors.accentContainer,
+                                        border = BorderStroke(FmaDimensions.borderThin, colors.accent.copy(alpha = 0.25f)),
+                                        modifier = Modifier
+                                            .size(72.dp)
+                                            .testTag("biometric_unlock_btn")
                                     ) {
-                                        Icon(Icons.Rounded.Fingerprint, contentDescription = s.unlockWithBiometrics)
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Fingerprint,
+                                                contentDescription = s.unlockWithBiometrics,
+                                                tint = colors.accent,
+                                                modifier = Modifier.size(28.dp)
+                                            )
+                                        }
                                     }
                                 } else {
-                                    Spacer(modifier = Modifier.size(68.dp))
+                                    Spacer(modifier = Modifier.size(72.dp))
                                 }
                             }
                             "DEL" -> {
-                                FilledTonalIconButton(
+                                Surface(
                                     onClick = {
                                         if (entered.isNotEmpty()) {
                                             entered = entered.dropLast(1)
                                             errorMsg = null
                                         }
                                     },
-                                    modifier = Modifier.size(68.dp).testTag("pin_backspace_btn")
+                                    shape = CircleShape,
+                                    color = colors.elevatedSurface,
+                                    border = BorderStroke(FmaDimensions.borderThin, colors.border),
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .testTag("pin_backspace_btn")
                                 ) {
-                                    Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Backspace")
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Backspace,
+                                            contentDescription = "Backspace",
+                                            tint = colors.primaryText,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
                                 }
                             }
                             else -> {
-                                OutlinedButton(
+                                Surface(
                                     onClick = {
                                         if (entered.length < 4) {
                                             entered += key
@@ -170,13 +244,21 @@ fun PinLockScreen(
                                         }
                                     },
                                     shape = CircleShape,
-                                    modifier = Modifier.size(68.dp).testTag("pin_key_$key")
+                                    color = colors.surface,
+                                    border = BorderStroke(FmaDimensions.borderThin, colors.border),
+                                    shadowElevation = if (colors.isDark) 0.dp else 1.dp,
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .testTag("pin_key_$key")
                                 ) {
-                                    Text(
-                                        text = key,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = key,
+                                            style = MaterialTheme.typography.headlineSmall.merge(TabularFigureStyle),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.primaryText
+                                        )
+                                    }
                                 }
                             }
                         }

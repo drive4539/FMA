@@ -54,19 +54,27 @@ Generated Debug APK path:
 
 This repository includes two GitHub Actions workflows in `.github/workflows/`:
 
-### 1. Automatic Debug APK CI & Release (`.github/workflows/android-ci.yml`)
-- **Triggers:** Every push or pull request to `main`, or manual trigger (`workflow_dispatch`).
-- **Actions:** Runs `:app:testDebugUnitTest`, builds `:app:assembleDebug`, and uploads `fma-debug-apk` (`app-debug.apk`) as a downloadable workflow artifact.
-- **Automatic GitHub Release (`main` branch only):** Whenever a push to `main` (or manual run on `main`) passes all tests and builds the APK, the workflow automatically creates and publishes a GitHub Release tagged `v1.0.<run_number>` with `app-debug.apk` attached directly on the **Releases** page.
+### Required Release Signing Secrets
+Before GitHub Actions can publish a signed release APK, add these three secrets under **Repository Settings -> Secrets and variables -> Actions -> New repository secret**:
 
-### 2. Tag-Based & Signed Release APK (`.github/workflows/android-release.yml`)
-- **Triggers:** Pushing any custom version tag matching `v*` (such as `v2.0.0`), or manual trigger (`workflow_dispatch` with an optional `tag_name`).
-- **Behavior:** Runs `:app:testDebugUnitTest`, builds `:app:assembleDebug`, uploads `fma-debug-apk` as a workflow artifact, and publishes a **GitHub Release** with `app-debug.apk` attached directly as a downloadable APK.
-- **Optional Signed Release APK Secrets** (*Repository Settings -> Secrets and variables -> Actions*):
-  If all three secrets below are configured, the workflow will also build and attach a signed `app-release.apk` alongside `app-debug.apk`:
-  - `KEYSTORE_BASE64`: Base64-encoded `.jks` release keystore (must contain key alias **`upload`**).
-  - `STORE_PASSWORD`: Keystore password.
-  - `KEY_PASSWORD`: Key password for the `upload` key alias.
+- `KEYSTORE_BASE64`: Base64-encoded `.jks` release keystore (must contain key alias **`upload`**).
+- `STORE_PASSWORD`: Keystore password.
+- `KEY_PASSWORD`: Key password for the `upload` key alias.
+
+Generate a persistent release keystore locally (never commit the `.jks` file):
+
+```bash
+keytool -genkey -v -keystore my-upload-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+base64 -w 0 my-upload-key.jks
+```
+
+### 1. Automatic CI & Release on `main` (`.github/workflows/android-ci.yml`)
+- **Triggers:** Every push or pull request to `main`, or manual trigger (`workflow_dispatch`).
+- **Actions:** Runs `:app:testDebugUnitTest`, builds and validates `app-debug.apk` (uploaded separately as `fma-debug-apk` for testing), and when signing secrets are configured, builds the R8-optimized signed `app-release.apk`, validates it (`aapt2`, `apksigner`, `zipalign`), and publishes **only `app-release.apk`** to **GitHub Releases** as `v1.0.<run_number>`.
+
+### 2. Tag-Based Release APK (`.github/workflows/android-release.yml`)
+- **Triggers:** Pushing any version tag matching `v*` (such as `v1.0.0`), or manual trigger (`workflow_dispatch` with an optional `tag_name`).
+- **Behavior:** Runs `:app:testDebugUnitTest`, uploads `fma-debug-apk` separately for testing, builds and validates the R8-optimized signed `app-release.apk`, and attaches **only `app-release.apk`** to the **GitHub Release**.
 
 Create and push a version tag to publish a release:
 
@@ -75,14 +83,11 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-GitHub Actions will automatically build, verify, and attach `app-debug.apk` (and `app-release.apk` if signing secrets exist) to your **GitHub Releases** page.
-
 ---
 
 ## Installing the APK on an Android Phone
 
-1. Download `app-debug.apk` (from **Actions -> workflow run -> Artifacts -> fma-debug-apk**) or `app-release.apk` (from **Releases**).
-2. Transfer or download the `.apk` file onto your Android phone.
-3. Tap the `.apk` file in your phone's **Files** or **Downloads** app.
-4. If prompted, tap **Settings** and enable **Allow from this source** (*Install unknown apps*).
-5. Tap **Install**, then **Open** to launch **FMA**.
+1. Download **`app-release.apk`** from **GitHub Releases** (recommended for all phones including Android Go devices), or `fma-debug-apk` from **Actions -> Artifacts** for debug testing.
+2. Tap the `.apk` file in your phone's **Files** or **Downloads** app.
+3. If prompted, tap **Settings** and enable **Allow from this source** (*Install unknown apps*).
+4. Tap **Install**, then **Open** to launch **FMA**.

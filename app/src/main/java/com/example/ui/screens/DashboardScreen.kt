@@ -1,11 +1,14 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -13,25 +16,32 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.*
 import com.example.data.local.*
 import com.example.domain.BudgetHealthStatus
 import com.example.domain.FinanceCalculator
+import com.example.domain.LoanSummary
 import com.example.ui.components.*
-import com.example.ui.theme.LocalFmaColors
-import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.*
+import com.example.ui.viewmodel.DashboardUiState
 import java.util.Calendar
 import java.util.TimeZone
 
 @Composable
 fun DashboardScreen(
-    state: com.example.ui.viewmodel.DashboardUiState,
+    state: DashboardUiState,
+    loanSummaries: List<LoanSummary> = emptyList(),
+    onTogglePrivacy: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
+    onOpenReminders: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     onSelectDateFilter: (DateRangeFilter, Long?, Long?) -> Unit,
     onOpenQuickEntry: () -> Unit,
     onOpenAddTransaction: (TransactionType) -> Unit,
@@ -40,11 +50,12 @@ fun DashboardScreen(
     onNavigateToTransactions: () -> Unit,
     onNavigateToWallets: () -> Unit,
     onNavigateToBudgets: () -> Unit,
+    onNavigateToLoans: () -> Unit = {},
     onNavigateToSavings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val s = LocalStrings.current
-    val fmaColors = LocalFmaColors.current
+    val colors = MaterialTheme.fmaColors
     val sym = state.settings.currencySymbol
     val privacy = state.settings.privacyMode
     val isBn = state.settings.language == AppLanguage.BN
@@ -55,7 +66,19 @@ fun DashboardScreen(
     val categoryMap = remember(state.categories) { state.categories.associateBy { it.id } }
     val walletMap = remember(state.wallets) { state.wallets.associateBy { it.id } }
 
-    // Chart 1: 4-month Income vs Expense comparison from real DB
+    val hourOfDay = remember(state.settings.timeZoneId) {
+        DateTimeUtils.currentHourOfDay(state.settings.timeZoneId)
+    }
+    val greeting = when {
+        hourOfDay in 5..11 -> s.goodMorning
+        hourOfDay in 12..17 -> s.goodAfternoon
+        else -> s.goodEvening
+    }
+    val todayFormatted = remember(state.settings.timeZoneId) {
+        DateTimeUtils.formatHeaderDate(timeZoneId = state.settings.timeZoneId)
+    }
+
+    // 4-month Income vs Expense comparison
     val barPoints = remember(state.transactions, state.settings.timeZoneId) {
         val tz = TimeZone.getTimeZone(state.settings.timeZoneId)
         val now = System.currentTimeMillis()
@@ -80,7 +103,7 @@ fun DashboardScreen(
         }
     }
 
-    // Chart 2: Cash Flow running net points across filtered transactions
+    // Cash Flow trend across filtered transactions
     val cashFlowPoints = remember(state.filteredTransactions, state.settings.timeZoneId) {
         val sorted = state.filteredTransactions.sortedBy { it.timestamp }
         if (sorted.isEmpty()) emptyList()
@@ -97,7 +120,7 @@ fun DashboardScreen(
         }
     }
 
-    // Chart 3: Expense Category Donut slices
+    // Expense category breakdown
     val expenseSlices = remember(state.filteredTransactions, categoryMap, isBn) {
         state.filteredTransactions
             .filter { it.type == TransactionType.EXPENSE }
@@ -112,14 +135,138 @@ fun DashboardScreen(
             .sortedByDescending { it.amountPoisha }
     }
 
+    val activeLoansCount = remember(loanSummaries) {
+        loanSummaries.count { it.effectiveStatus != LoanStatus.COMPLETED }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(
+            start = FmaSpacing.screenHorizontal,
+            end = FmaSpacing.screenHorizontal,
+            top = FmaSpacing.md,
+            bottom = FmaSpacing.bottomContentPadding
+        ),
+        verticalArrangement = Arrangement.spacedBy(FmaSpacing.lg)
     ) {
-        // Date filter row
+        // A. HEADER (Greeting, Current Date, Search, Reminders, Settings Avatar)
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)
+                    ) {
+                        Text(
+                            text = greeting,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.primaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (state.settings.isDemoMode) {
+                            StatusBadge(
+                                label = "DEMO",
+                                containerColor = colors.warningContainer,
+                                contentColor = colors.warning
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = todayFormatted,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.secondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    IconButton(
+                        onClick = onOpenSearch,
+                        modifier = Modifier
+                            .size(FmaDimensions.minTouchTarget)
+                            .testTag("topbar_search_btn")
+                    ) {
+                        Icon(
+                            Icons.Rounded.Search,
+                            contentDescription = s.search,
+                            tint = colors.primaryText
+                        )
+                    }
+                    IconButton(
+                        onClick = onOpenReminders,
+                        modifier = Modifier
+                            .size(FmaDimensions.minTouchTarget)
+                            .testTag("topbar_reminders_btn")
+                    ) {
+                        Icon(
+                            Icons.Rounded.NotificationsNone,
+                            contentDescription = s.upcomingPayments,
+                            tint = colors.primaryText
+                        )
+                    }
+                    IconButton(
+                        onClick = onTogglePrivacy,
+                        modifier = Modifier
+                            .size(FmaDimensions.minTouchTarget)
+                            .testTag("topbar_privacy_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (privacy) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = if (privacy) s.privacyModeOn else s.privacyModeOff,
+                            tint = colors.primaryText
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Surface(
+                        onClick = onOpenSettings,
+                        shape = CircleShape,
+                        color = colors.navySurface,
+                        contentColor = colors.onNavySurface,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .testTag("dash_settings_avatar")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "F",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // B. HERO BALANCE CARD
+        item {
+            FMABalanceCard(
+                title = s.totalBalance,
+                balancePoisha = state.netWorth.totalWalletAssetsPoisha,
+                currencySymbol = sym,
+                currencyCode = state.settings.currencyCode,
+                privacyMode = privacy,
+                onTogglePrivacy = onTogglePrivacy,
+                periodIncomePoisha = state.periodIncomePoisha,
+                periodExpensePoisha = state.periodExpensePoisha,
+                netWorthPoisha = state.netWorth.netWorthPoisha
+            )
+        }
+
+        // Date Range Filter Strip
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
                 val filters = listOf(
                     DateRangeFilter.TODAY to s.filterToday,
                     DateRangeFilter.THIS_WEEK to s.filterThisWeek,
@@ -129,8 +276,9 @@ fun DashboardScreen(
                     DateRangeFilter.CUSTOM to s.filterCustom
                 )
                 items(filters) { (filter, label) ->
+                    val selected = state.dateFilter == filter
                     FilterChip(
-                        selected = state.dateFilter == filter,
+                        selected = selected,
                         onClick = {
                             if (filter == DateRangeFilter.CUSTOM) {
                                 showCustomRangeDialog = true
@@ -138,223 +286,197 @@ fun DashboardScreen(
                                 onSelectDateFilter(filter, null, null)
                             }
                         },
-                        label = { Text(label) }
+                        label = {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                            )
+                        },
+                        shape = CircleShape,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = if (colors.isDark) colors.accent else MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = if (colors.isDark) colors.onAccent else MaterialTheme.colorScheme.onPrimary,
+                            containerColor = colors.surface,
+                            labelColor = colors.secondaryText
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = colors.border,
+                            selectedBorderColor = Color.Transparent
+                        )
                     )
                 }
             }
         }
 
-        // Hero Net Worth & Total Balance Card
+        // C. INCOME & EXPENSE SUMMARY ROW
         item {
-            val heroGradient = Brush.linearGradient(
-                colors = listOf(
-                    MaterialTheme.colorScheme.primary,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)
-                )
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.extraLarge)
-                    .background(heroGradient)
-                    .padding(20.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = s.totalNetWorth,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-                            )
-                            Text(
-                                text = CurrencyFormatter.formatPoisha(state.netWorth.netWorthPoisha, sym, privacy),
-                                style = MaterialTheme.typography.displaySmall.copy(fontFamily = MonoFontFamily),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        if (state.settings.isDemoMode) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f),
-                                shape = CircleShape
-                            ) {
-                                Text(
-                                    text = "DEMO",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text(
-                                text = s.totalBalance,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f)
-                            )
-                            Text(
-                                text = CurrencyFormatter.formatPoisha(state.netWorth.totalWalletAssetsPoisha, sym, privacy),
-                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = s.remainingBudget,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f)
-                            )
-                            Text(
-                                text = CurrencyFormatter.formatPoisha(state.remainingMonthlyBudgetPoisha, sym, privacy),
-                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Quick Action Pill Row
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                item {
-                    FilledTonalButton(onClick = onOpenQuickEntry, modifier = Modifier.testTag("dash_quick_entry_btn")) {
-                        Icon(Icons.Rounded.FlashOn, contentDescription = s.quickEntry, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(s.quickEntry)
-                    }
-                }
-                item {
-                    FilledTonalButton(onClick = { onOpenAddTransaction(TransactionType.EXPENSE) }, modifier = Modifier.testTag("dash_add_tx_btn")) {
-                        Icon(Icons.Rounded.Add, contentDescription = s.addTransaction, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(s.addTransaction)
-                    }
-                }
-                item {
-                    FilledTonalButton(onClick = { onOpenAddTransaction(TransactionType.TRANSFER) }) {
-                        Icon(Icons.Rounded.SwapHoriz, contentDescription = s.transferMoney, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(s.transferMoney)
-                    }
-                }
-                item {
-                    FilledTonalButton(onClick = onOpenSmsParser, modifier = Modifier.testTag("dash_sms_parser_btn")) {
-                        Icon(Icons.Rounded.Sms, contentDescription = s.smartSmsParser, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(s.smartSmsParser)
-                    }
-                }
-                item {
-                    FilledTonalButton(onClick = onOpenReceiptScanner, modifier = Modifier.testTag("dash_receipt_scan_btn")) {
-                        Icon(Icons.Rounded.DocumentScanner, contentDescription = s.aiReceiptScanner, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(s.aiReceiptScanner)
-                    }
-                }
-            }
-        }
-
-        // Financial Summary KPI Grid (Income, Expenses, Total Savings, Money Lent, Money Borrowed)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    KpiMiniCard(
+            Column(verticalArrangement = Arrangement.spacedBy(FmaSpacing.md)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(FmaSpacing.md)
+                ) {
+                    SummaryMetricCard(
                         title = s.monthlyIncome,
                         amountPoisha = state.periodIncomePoisha,
                         currencySymbol = sym,
                         privacyMode = privacy,
-                        accent = fmaColors.income,
+                        accent = colors.income,
+                        containerBg = colors.incomeContainer,
                         icon = Icons.Rounded.ArrowDownward,
                         modifier = Modifier.weight(1f)
                     )
-                    KpiMiniCard(
+                    SummaryMetricCard(
                         title = s.monthlyExpenses,
                         amountPoisha = state.periodExpensePoisha,
                         currencySymbol = sym,
                         privacyMode = privacy,
-                        accent = fmaColors.expense,
+                        accent = colors.expense,
+                        containerBg = colors.expenseContainer,
                         icon = Icons.Rounded.ArrowUpward,
                         modifier = Modifier.weight(1f)
                     )
                 }
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    if (maxWidth < 400.dp) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            KpiMiniCard(
-                                title = s.totalSavings,
-                                amountPoisha = state.netWorth.totalSavingsPoisha + state.netWorth.totalDepositsPoisha,
+
+                // Budget Health Strip if user configured budgets
+                if (state.budgetsProgress.isNotEmpty()) {
+                    val primaryBudget = state.budgetsProgress.firstOrNull { it.budget.categoryId == null }
+                        ?: state.budgetsProgress.first()
+                    val statusColor = when (primaryBudget.status) {
+                        BudgetHealthStatus.EXCEEDED -> colors.expense
+                        BudgetHealthStatus.NEAR_LIMIT -> colors.warning
+                        BudgetHealthStatus.NORMAL -> colors.accent
+                    }
+                    FMACard(onClick = onNavigateToBudgets) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = s.remainingBudget,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.secondaryText
+                            )
+                            FMAAmountText(
+                                poisha = state.remainingMonthlyBudgetPoisha,
                                 currencySymbol = sym,
                                 privacyMode = privacy,
-                                accent = fmaColors.savings,
-                                icon = Icons.Rounded.Savings,
-                                modifier = Modifier.fillMaxWidth()
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = statusColor
                             )
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                KpiMiniCard(
-                                    title = s.moneyLent,
-                                    amountPoisha = state.netWorth.totalMoneyLentPoisha,
-                                    currencySymbol = sym,
-                                    privacyMode = privacy,
-                                    accent = MaterialTheme.colorScheme.primary,
-                                    icon = Icons.Rounded.CallMade,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                KpiMiniCard(
-                                    title = s.moneyBorrowed,
-                                    amountPoisha = state.netWorth.totalMoneyBorrowedPoisha,
-                                    currencySymbol = sym,
-                                    privacyMode = privacy,
-                                    accent = fmaColors.warning,
-                                    icon = Icons.Rounded.CallReceived,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
                         }
-                    } else {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            KpiMiniCard(
-                                title = s.totalSavings,
-                                amountPoisha = state.netWorth.totalSavingsPoisha + state.netWorth.totalDepositsPoisha,
+                        Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                        LinearProgressIndicator(
+                            progress = { (primaryBudget.utilizationPercent / 100f).coerceIn(0f, 1f) },
+                            color = statusColor,
+                            trackColor = colors.elevatedSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape)
+                        )
+                    }
+                }
+            }
+        }
+
+        // D. QUICK ACTIONS ROW
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
+                FMASectionHeader(title = s.quickActions)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(FmaSpacing.md)) {
+                    item {
+                        QuickActionTile(
+                            icon = Icons.Rounded.ArrowUpward,
+                            label = s.expense,
+                            tint = colors.expense,
+                            bg = colors.expenseContainer,
+                            onClick = { onOpenAddTransaction(TransactionType.EXPENSE) },
+                            modifier = Modifier.testTag("dash_add_tx_btn")
+                        )
+                    }
+                    item {
+                        QuickActionTile(
+                            icon = Icons.Rounded.ArrowDownward,
+                            label = s.income,
+                            tint = colors.income,
+                            bg = colors.incomeContainer,
+                            onClick = { onOpenAddTransaction(TransactionType.INCOME) }
+                        )
+                    }
+                    item {
+                        QuickActionTile(
+                            icon = Icons.Rounded.SwapHoriz,
+                            label = s.transferMoney,
+                            tint = colors.savings,
+                            bg = colors.savingsContainer,
+                            onClick = { onOpenAddTransaction(TransactionType.TRANSFER) }
+                        )
+                    }
+                    item {
+                        QuickActionTile(
+                            icon = Icons.Rounded.FlashOn,
+                            label = s.quickEntry,
+                            tint = colors.warning,
+                            bg = colors.warningContainer,
+                            onClick = onOpenQuickEntry,
+                            modifier = Modifier.testTag("dash_quick_entry_btn")
+                        )
+                    }
+                    item {
+                        QuickActionTile(
+                            icon = Icons.Rounded.Sms,
+                            label = s.smartSmsParser,
+                            tint = colors.accent,
+                            bg = colors.accentContainer,
+                            onClick = onOpenSmsParser,
+                            modifier = Modifier.testTag("dash_sms_parser_btn")
+                        )
+                    }
+                    item {
+                        QuickActionTile(
+                            icon = Icons.Rounded.DocumentScanner,
+                            label = s.aiReceiptScanner,
+                            tint = colors.accent,
+                            bg = colors.accentContainer,
+                            onClick = onOpenReceiptScanner,
+                            modifier = Modifier.testTag("dash_receipt_scan_btn")
+                        )
+                    }
+                }
+            }
+        }
+
+        // E. WALLET OVERVIEW CAROUSEL
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
+                FMASectionHeader(
+                    title = s.walletOverview,
+                    actionLabel = s.viewAll,
+                    onAction = onNavigateToWallets
+                )
+                if (activeWallets.isEmpty()) {
+                    FMAEmptyState(
+                        icon = Icons.Rounded.AccountBalanceWallet,
+                        title = s.navWallets,
+                        subtitle = s.selectWalletPrompt,
+                        actionLabel = s.createWallet,
+                        onAction = onNavigateToWallets
+                    )
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(FmaSpacing.md)) {
+                        items(activeWallets, key = { it.id }) { wallet ->
+                            FMAWalletCard(
+                                wallet = wallet,
+                                balancePoisha = state.walletBalances[wallet.id] ?: 0L,
                                 currencySymbol = sym,
                                 privacyMode = privacy,
-                                accent = fmaColors.savings,
-                                icon = Icons.Rounded.Savings,
-                                modifier = Modifier.weight(1f)
-                            )
-                            KpiMiniCard(
-                                title = s.moneyLent,
-                                amountPoisha = state.netWorth.totalMoneyLentPoisha,
-                                currencySymbol = sym,
-                                privacyMode = privacy,
-                                accent = MaterialTheme.colorScheme.primary,
-                                icon = Icons.Rounded.CallMade,
-                                modifier = Modifier.weight(1f)
-                            )
-                            KpiMiniCard(
-                                title = s.moneyBorrowed,
-                                amountPoisha = state.netWorth.totalMoneyBorrowedPoisha,
-                                currencySymbol = sym,
-                                privacyMode = privacy,
-                                accent = fmaColors.warning,
-                                icon = Icons.Rounded.CallReceived,
-                                modifier = Modifier.weight(1f)
+                                onClick = onNavigateToWallets,
+                                compact = true,
+                                modifier = Modifier.width(204.dp)
                             )
                         }
                     }
@@ -362,243 +484,246 @@ fun DashboardScreen(
             }
         }
 
-        // Wallet Overview Carousel
+        // F. SPENDING ANALYTICS
         item {
-            SectionHeader(title = s.walletOverview, actionLabel = s.navWallets, onAction = onNavigateToWallets)
-            Spacer(modifier = Modifier.height(8.dp))
-            if (activeWallets.isEmpty()) {
-                EmptyStateCard(
-                    icon = Icons.Rounded.AccountBalanceWallet,
-                    title = s.navWallets,
-                    subtitle = "Add Cash, Bank, bKash, Nagad, or Credit Card wallets to start tracking.",
-                    actionLabel = s.createWallet,
-                    onAction = onNavigateToWallets
-                )
-            } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(activeWallets, key = { it.id }) { wallet ->
-                        val bal = state.walletBalances[wallet.id] ?: 0L
-                        FmaCard(
-                            onClick = onNavigateToWallets,
-                            modifier = Modifier.width(196.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(FmaSpacing.md)) {
+                FMACard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = s.incomeVsExpense,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primaryText
+                    )
+                    Spacer(modifier = Modifier.height(FmaSpacing.md))
+                    if (state.transactions.isEmpty()) {
+                        Text(
+                            text = s.noDataYet,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.secondaryText
+                        )
+                    } else {
+                        IncomeExpenseBarChart(
+                            points = barPoints,
+                            currencySymbol = sym,
+                            privacyMode = privacy
+                        )
+                    }
+                }
+
+                if (expenseSlices.isNotEmpty()) {
+                    FMACard(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = s.expenseByCategory,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.primaryText
+                        )
+                        Spacer(modifier = Modifier.height(FmaSpacing.md))
+                        ExpenseDonutChart(
+                            slices = expenseSlices,
+                            currencySymbol = sym,
+                            privacyMode = privacy
+                        )
+                    }
+                }
+
+                if (cashFlowPoints.size >= 2) {
+                    FMACard(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = s.monthlyCashFlow,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.primaryText
+                        )
+                        Spacer(modifier = Modifier.height(FmaSpacing.md))
+                        CashFlowLineChart(
+                            valuesPoisha = cashFlowPoints,
+                            currencySymbol = sym,
+                            privacyMode = privacy
+                        )
+                    }
+                }
+            }
+        }
+
+        // G. LOANS & SAVINGS SUMMARY CARDS
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
+                FMASectionHeader(title = s.loansAndSavings)
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val stackCards = maxWidth < 360.dp
+                    val savingsCard: @Composable (Modifier) -> Unit = { mod ->
+                        FMACard(onClick = onNavigateToSavings, modifier = mod) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
                                     modifier = Modifier
                                         .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(wallet.colorHex).copy(alpha = 0.16f)),
+                                        .clip(RoundedCornerShape(FmaRadius.xs))
+                                        .background(colors.savingsContainer),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = walletTypeIcon(wallet.type),
-                                        contentDescription = wallet.name,
-                                        tint = Color(wallet.colorHex),
+                                        Icons.Rounded.Savings,
+                                        contentDescription = s.totalSavings,
+                                        tint = colors.savings,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
+                                Spacer(modifier = Modifier.width(FmaSpacing.sm))
                                 Text(
-                                    text = walletTypeLabel(wallet.type),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = s.totalSavings,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.secondaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = wallet.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            AmountText(
-                                poisha = bal,
+                            Spacer(modifier = Modifier.height(FmaSpacing.md))
+                            FMAAmountText(
+                                poisha = state.netWorth.totalSavingsPoisha + state.netWorth.totalDepositsPoisha,
                                 currencySymbol = sym,
                                 privacyMode = privacy,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (bal < 0) fmaColors.expense else MaterialTheme.colorScheme.onSurface
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                color = colors.primaryText
                             )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Income vs Expense Chart
-        item {
-            FmaCard(modifier = Modifier.fillMaxWidth()) {
-                Text(s.incomeVsExpense, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(12.dp))
-                if (state.transactions.isEmpty()) {
-                    Text(s.noDataYet, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    IncomeExpenseBarChart(points = barPoints, currencySymbol = sym, privacyMode = privacy)
-                }
-            }
-        }
-
-        // Expense Category Donut + Cash Flow
-        if (expenseSlices.isNotEmpty()) {
-            item {
-                FmaCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(s.expenseByCategory, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    ExpenseDonutChart(slices = expenseSlices, currencySymbol = sym, privacyMode = privacy)
-                }
-            }
-        }
-
-        if (cashFlowPoints.size >= 2) {
-            item {
-                FmaCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(s.monthlyCashFlow, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    CashFlowLineChart(valuesPoisha = cashFlowPoints, currencySymbol = sym, privacyMode = privacy)
-                }
-            }
-        }
-
-        // Budget Progress & Savings Goals
-        if (state.budgetsProgress.isNotEmpty()) {
-            item {
-                SectionHeader(title = s.budgetProgress, actionLabel = s.navBudgets, onAction = onNavigateToBudgets)
-                Spacer(modifier = Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.budgetsProgress.take(3).forEach { bp ->
-                        val cat = bp.budget.categoryId?.let { categoryMap[it] }
-                        val title = if (cat == null) s.overallMonthlyBudget else if (isBn) cat.nameBn else cat.nameEn
-                        val barColor = when (bp.status) {
-                            BudgetHealthStatus.EXCEEDED -> fmaColors.expense
-                            BudgetHealthStatus.NEAR_LIMIT -> fmaColors.warning
-                            BudgetHealthStatus.NORMAL -> MaterialTheme.colorScheme.primary
-                        }
-                        FmaCard(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    text = "${bp.utilizationPercent.toInt()}%",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = barColor,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            LinearProgressIndicator(
-                                progress = { (bp.utilizationPercent / 100f).coerceIn(0f, 1f) },
-                                color = barColor,
-                                modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "${s.remaining}: ${CurrencyFormatter.formatPoisha(bp.remainingPoisha, sym, privacy)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = CurrencyFormatter.formatPoisha(bp.budget.limitPoisha, sym, privacy),
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (state.savingsSummaries.isNotEmpty()) {
-            item {
-                SectionHeader(title = s.savingsProgress, actionLabel = s.navSavings, onAction = onNavigateToSavings)
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(state.savingsSummaries.take(4), key = { it.goal.id }) { sg ->
-                        FmaCard(onClick = onNavigateToSavings, modifier = Modifier.width(200.dp)) {
-                            Text(sg.goal.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            LinearProgressIndicator(
-                                progress = { (sg.progressPercent / 100f).coerceIn(0f, 1f) },
-                                color = fmaColors.savings,
-                                modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape)
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "${CurrencyFormatter.formatCompact(sg.savedPoisha, sym, privacy)} / ${CurrencyFormatter.formatCompact(sg.goal.targetAmountPoisha, sym, privacy)}",
+                                text = "${state.savingsSummaries.size} ${s.navSavings}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = colors.secondaryText
                             )
                         }
                     }
-                }
-            }
-        }
 
-        // Upcoming Payments (Active recurring)
-        if (state.recurringItems.any { it.status == RecurrenceStatus.ACTIVE }) {
-            item {
-                Text(s.upcomingPayments, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.recurringItems.filter { it.status == RecurrenceStatus.ACTIVE }.take(3).forEach { rec ->
-                        FmaCard(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(rec.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        text = "${s.nextDueDate}: ${DateTimeUtils.formatDate(rec.nextDueDate, state.settings.dateFormat)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    val loansCard: @Composable (Modifier) -> Unit = { mod ->
+                        FMACard(onClick = onNavigateToLoans, modifier = mod) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(FmaRadius.xs))
+                                        .background(colors.warningContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Handshake,
+                                        contentDescription = s.navLoans,
+                                        tint = colors.warning,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
-                                AmountText(poisha = rec.amountPoisha, currencySymbol = sym, privacyMode = privacy)
+                                Spacer(modifier = Modifier.width(FmaSpacing.sm))
+                                Text(
+                                    text = s.navLoans,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.secondaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
+                            Spacer(modifier = Modifier.height(FmaSpacing.md))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text(
+                                        text = s.moneyLent,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.secondaryText
+                                    )
+                                    FMAAmountText(
+                                        poisha = state.netWorth.totalMoneyLentPoisha,
+                                        currencySymbol = sym,
+                                        privacyMode = privacy,
+                                        compact = true,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.income
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = s.moneyBorrowed,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.secondaryText
+                                    )
+                                    FMAAmountText(
+                                        poisha = state.netWorth.totalMoneyBorrowedPoisha,
+                                        currencySymbol = sym,
+                                        privacyMode = privacy,
+                                        compact = true,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.expense
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "$activeLoansCount ${s.active}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryText
+                            )
+                        }
+                    }
+
+                    if (stackCards) {
+                        Column(verticalArrangement = Arrangement.spacedBy(FmaSpacing.md)) {
+                            savingsCard(Modifier.fillMaxWidth())
+                            loansCard(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(FmaSpacing.md)
+                        ) {
+                            savingsCard(Modifier.weight(1f))
+                            loansCard(Modifier.weight(1f))
                         }
                     }
                 }
             }
         }
 
-        // Recent Transactions
+        // H. RECENT TRANSACTIONS
         item {
-            SectionHeader(title = s.recentTransactions, actionLabel = s.all, onAction = onNavigateToTransactions)
-            Spacer(modifier = Modifier.height(8.dp))
-            if (state.filteredTransactions.isEmpty()) {
-                EmptyStateCard(
-                    icon = Icons.Rounded.ReceiptLong,
-                    title = s.noDataYet,
-                    subtitle = "Record an expense, income, or parse a bKash/Nagad SMS.",
-                    actionLabel = s.addTransaction,
-                    onAction = { onOpenAddTransaction(TransactionType.EXPENSE) }
+            Column(verticalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
+                FMASectionHeader(
+                    title = s.recentTransactions,
+                    actionLabel = s.viewAll,
+                    onAction = onNavigateToTransactions
                 )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.filteredTransactions.take(5).forEach { tx ->
-                        TransactionRowCard(
-                            tx = tx,
-                            walletName = walletMap[tx.walletId]?.name ?: "",
-                            targetWalletName = tx.targetWalletId?.let { walletMap[it]?.name },
-                            category = categoryMap[tx.categoryId],
-                            currencySymbol = sym,
-                            privacyMode = privacy,
-                            language = state.settings.language,
-                            dateFormat = state.settings.dateFormat,
-                            use12Hour = state.settings.use12Hour,
-                            onClick = onNavigateToTransactions
-                        )
+                if (state.filteredTransactions.isEmpty()) {
+                    FMAEmptyState(
+                        icon = Icons.Rounded.ReceiptLong,
+                        title = s.noTransactionsTitle,
+                        subtitle = s.noTransactionsSubtitle,
+                        actionLabel = s.addTransaction,
+                        onAction = { onOpenAddTransaction(TransactionType.EXPENSE) }
+                    )
+                } else {
+                    val recent = state.filteredTransactions.take(5)
+                    FMACard(contentPadding = PaddingValues(0.dp)) {
+                        recent.forEachIndexed { idx, tx ->
+                            FMATransactionItem(
+                                tx = tx,
+                                category = categoryMap[tx.categoryId],
+                                wallet = walletMap[tx.walletId],
+                                targetWallet = tx.targetWalletId?.let { walletMap[it] },
+                                isBengali = isBn,
+                                currencySymbol = sym,
+                                privacyMode = privacy,
+                                use12Hour = state.settings.use12Hour,
+                                timeZoneId = state.settings.timeZoneId,
+                                onClick = onNavigateToTransactions,
+                                showCardContainer = false
+                            )
+                            if (idx < recent.lastIndex) {
+                                HorizontalDivider(
+                                    color = colors.border,
+                                    modifier = Modifier.padding(horizontal = FmaSpacing.lg)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -617,43 +742,89 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun KpiMiniCard(
+private fun SummaryMetricCard(
     title: String,
     amountPoisha: Long,
     currencySymbol: String,
     privacyMode: Boolean,
     accent: Color,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    containerBg: Color,
+    icon: ImageVector,
     modifier: Modifier = Modifier
 ) {
-    FmaCard(modifier = modifier) {
+    val colors = MaterialTheme.fmaColors
+    FMACard(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.14f)),
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(FmaRadius.xs))
+                    .background(containerBg),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(15.dp))
+                Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(16.dp))
             }
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(FmaSpacing.sm))
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.secondaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        AmountText(
+        Spacer(modifier = Modifier.height(FmaSpacing.sm))
+        FMAAmountText(
             poisha = amountPoisha,
             currencySymbol = currencySymbol,
             privacyMode = privacyMode,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             color = accent
         )
+    }
+}
+
+@Composable
+private fun QuickActionTile(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    bg: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.fmaColors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(FmaRadius.md),
+        color = colors.surface,
+        border = BorderStroke(FmaDimensions.borderThin, colors.border),
+        modifier = modifier.widthIn(min = 86.dp, max = 112.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = FmaSpacing.md, vertical = FmaSpacing.md),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(FmaSpacing.sm)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(FmaRadius.sm))
+                    .background(bg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.primaryText,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -670,80 +841,20 @@ fun TransactionRowCard(
     use12Hour: Boolean,
     onClick: () -> Unit
 ) {
-    val fmaColors = LocalFmaColors.current
-    val amtColor = when (tx.type) {
-        TransactionType.INCOME -> fmaColors.income
-        TransactionType.EXPENSE -> fmaColors.expense
-        TransactionType.TRANSFER, TransactionType.CREDIT_PAYMENT -> fmaColors.savings
-        TransactionType.LOAN_REPAYMENT, TransactionType.SAVINGS_TRANSFER ->
-            if (tx.isLoanInflow) fmaColors.income else fmaColors.savings
-    }
-    val signPrefix = when (tx.type) {
-        TransactionType.INCOME -> true
-        TransactionType.LOAN_REPAYMENT, TransactionType.SAVINGS_TRANSFER -> tx.isLoanInflow
-        else -> false
-    }
-    val signedPoisha = when {
-        tx.type == TransactionType.EXPENSE -> -tx.amountPoisha
-        (tx.type == TransactionType.LOAN_REPAYMENT || tx.type == TransactionType.SAVINGS_TRANSFER) && !tx.isLoanInflow -> -tx.amountPoisha
-        else -> tx.amountPoisha
-    }
-
-    val catName = category?.let { if (language == AppLanguage.BN) it.nameBn else it.nameEn }
-    val subtitle = buildString {
-        append(walletName)
-        if (!targetWalletName.isNullOrBlank()) append(" → $targetWalletName")
-        if (!catName.isNullOrBlank()) append(" • $catName")
-        append(" • ${DateTimeUtils.formatDate(tx.timestamp, dateFormat)}")
-    }
-
-    FmaCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(amtColor.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = category?.let { categoryIconForKey(it.iconKey) } ?: Icons.Rounded.SwapHoriz,
-                    contentDescription = tx.description,
-                    tint = amtColor,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = tx.description.ifBlank { catName ?: tx.type.name },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            AmountText(
-                poisha = signedPoisha,
-                currencySymbol = currencySymbol,
-                privacyMode = privacyMode,
-                showSign = signPrefix,
-                color = amtColor,
-                style = MaterialTheme.typography.titleSmall
-            )
-        }
-    }
+    val dummyWallet = if (walletName.isNotBlank()) WalletEntity(id = tx.walletId, name = walletName, type = WalletType.CASH) else null
+    val dummyTarget = if (!targetWalletName.isNullOrBlank()) WalletEntity(id = tx.targetWalletId ?: "", name = targetWalletName, type = WalletType.CASH) else null
+    FMATransactionItem(
+        tx = tx,
+        category = category,
+        wallet = dummyWallet,
+        targetWallet = dummyTarget,
+        isBengali = language == AppLanguage.BN,
+        currencySymbol = currencySymbol,
+        privacyMode = privacyMode,
+        use12Hour = use12Hour,
+        timeZoneId = "Asia/Dhaka",
+        onClick = onClick
+    )
 }
 
 @Composable
@@ -752,40 +863,47 @@ fun CustomDateRangeDialog(
     onDismiss: () -> Unit
 ) {
     val s = LocalStrings.current
+    val colors = MaterialTheme.fmaColors
     var startText by remember {
         mutableStateOf(DateTimeUtils.formatDate(DateTimeUtils.addDays(System.currentTimeMillis(), -30), AppDateFormat.YYYY_MM_DD))
     }
     var endText by remember {
         mutableStateOf(DateTimeUtils.formatDate(System.currentTimeMillis(), AppDateFormat.YYYY_MM_DD))
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(s.filterCustom) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = startText,
-                    onValueChange = { startText = it },
-                    label = { Text("Start (YYYY-MM-DD)") },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = endText,
-                    onValueChange = { endText = it },
-                    label = { Text("End (YYYY-MM-DD)") },
-                    singleLine = true
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                val startMs = DateTimeUtils.parseIsoDateOrFallback(startText)
-                val endMs = DateTimeUtils.parseIsoDateOrFallback(endText) + 86_399_000L
-                onApply(minOf(startMs, endMs), maxOf(startMs, endMs))
-            }) { Text(s.confirm) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(s.cancel) }
+    FMABottomSheet(
+        title = s.filterCustom,
+        onDismiss = onDismiss
+    ) {
+        FMAInputField(
+            value = startText,
+            onValueChange = { startText = it },
+            label = "Start (YYYY-MM-DD)"
+        )
+        FMAInputField(
+            value = endText,
+            onValueChange = { endText = it },
+            label = "End (YYYY-MM-DD)"
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(FmaSpacing.md)
+        ) {
+            FMAOutlinedButton(
+                text = s.cancel,
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f)
+            )
+            FMAButton(
+                text = s.confirm,
+                onClick = {
+                    val startMs = DateTimeUtils.parseIsoDateOrFallback(startText)
+                    val endMs = DateTimeUtils.parseIsoDateOrFallback(endText) + 86_399_000L
+                    onApply(minOf(startMs, endMs), maxOf(startMs, endMs))
+                },
+                containerColor = colors.accent,
+                contentColor = colors.onAccent,
+                modifier = Modifier.weight(1f)
+            )
         }
-    )
+    }
 }

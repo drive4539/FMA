@@ -21,7 +21,8 @@ data class SecuritySettingsUiState(
     val backupMetadata: List<BackupMetadataEntity> = emptyList(),
     val isLocked: Boolean = false,
     val statusMessage: String? = null,
-    val isBusy: Boolean = false
+    val isBusy: Boolean = false,
+    val hasLoaded: Boolean = false
 )
 
 class SettingsSecurityViewModel(application: Application) : AndroidViewModel(application) {
@@ -53,7 +54,8 @@ class SettingsSecurityViewModel(application: Application) : AndroidViewModel(app
             backupMetadata = backups,
             isLocked = locked && settings.hasPin,
             statusMessage = msg,
-            isBusy = busy
+            isBusy = busy,
+            hasLoaded = true
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SecuritySettingsUiState())
 

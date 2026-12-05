@@ -3,9 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -22,7 +20,7 @@ import com.example.core.LocalStrings
 import com.example.data.local.*
 import com.example.domain.FinanceCalculator
 import com.example.ui.components.*
-import com.example.ui.theme.LocalFmaColors
+import com.example.ui.theme.*
 import com.example.ui.viewmodel.PlanningUiState
 
 @Composable
@@ -34,7 +32,7 @@ fun DepositsScreen(
     modifier: Modifier = Modifier
 ) {
     val s = LocalStrings.current
-    val fmaColors = LocalFmaColors.current
+    val colors = MaterialTheme.fmaColors
     val sym = state.settings.currencySymbol
     val privacy = state.settings.privacyMode
 
@@ -44,44 +42,50 @@ fun DepositsScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(
+            start = FmaSpacing.screenHorizontal,
+            end = FmaSpacing.screenHorizontal,
+            top = FmaSpacing.md,
+            bottom = FmaSpacing.bottomContentPadding
+        ),
+        verticalArrangement = Arrangement.spacedBy(FmaSpacing.md)
     ) {
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
+                FMAButton(
+                    text = s.addDepositPlan,
+                    icon = Icons.Rounded.Add,
                     onClick = { showCreate = true },
-                    modifier = Modifier.weight(1f).testTag("add_deposit_plan_btn")
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = s.addDepositPlan)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(s.addDepositPlan, maxLines = 1)
-                }
-                FilledTonalButton(onClick = { showCalculator = true }) {
-                    Icon(Icons.Rounded.Calculate, contentDescription = s.maturityCalculator, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(s.maturityCalculator, maxLines = 1)
-                }
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("add_deposit_plan_btn")
+                )
+                FMAOutlinedButton(
+                    text = s.maturityCalculator,
+                    icon = Icons.Rounded.Calculate,
+                    onClick = { showCalculator = true }
+                )
             }
         }
 
         item {
-            Surface(
-                color = fmaColors.savingsContainer.copy(alpha = 0.55f),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth()
+            FMACard(
+                containerColor = colors.savingsContainer,
+                borderColor = colors.savings.copy(alpha = 0.25f)
             ) {
                 Text(
                     text = s.maturityDisclaimer,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(12.dp)
+                    color = colors.primaryText
                 )
             }
         }
 
         if (state.depositPlans.isEmpty()) {
             item {
-                EmptyStateCard(
+                FMAEmptyState(
                     icon = Icons.Rounded.AccountBalance,
                     title = s.navDeposits,
                     subtitle = "Track bank DPS, Fixed Deposits (FDR), and Monthly Savings Schemes with installment checklists.",
@@ -95,46 +99,51 @@ fun DepositsScreen(
                 val planInst = state.depositInstallments.filter { it.planId == plan.id }
                 val paidCount = planInst.count { it.isPaid }
 
-                FmaCard(onClick = { checklistPlan = plan }, modifier = Modifier.fillMaxWidth()) {
+                FMACard(onClick = { checklistPlan = plan }, modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(plan.institutionName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = plan.institutionName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primaryText
+                            )
                             Text(
                                 text = "${plan.type.name} • ${plan.interestRateBps / 100.0}% • ${plan.tenureMonths} mo",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = colors.secondaryText
                             )
                         }
                         StatusBadge(
                             label = if (plan.status == DepositStatus.COMPLETED) s.completed else s.active,
-                            containerColor = if (plan.status == DepositStatus.COMPLETED) fmaColors.incomeContainer else fmaColors.savingsContainer,
-                            contentColor = if (plan.status == DepositStatus.COMPLETED) fmaColors.income else fmaColors.savings
+                            containerColor = if (plan.status == DepositStatus.COMPLETED) colors.incomeContainer else colors.savingsContainer,
+                            contentColor = if (plan.status == DepositStatus.COMPLETED) colors.income else colors.savings
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(FmaSpacing.md))
                     if (est != null) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column {
-                                Text("Deposited", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                AmountText(poisha = est.totalDepositedPoisha, currencySymbol = sym, privacyMode = privacy, style = MaterialTheme.typography.titleSmall)
+                                Text("Deposited", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
+                                FMAAmountText(poisha = est.totalDepositedPoisha, currencySymbol = sym, privacyMode = privacy, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(s.expectedReturn, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                AmountText(poisha = est.estimatedProfitPoisha, currencySymbol = sym, privacyMode = privacy, color = fmaColors.income, style = MaterialTheme.typography.titleSmall)
+                                Text(s.expectedReturn, style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
+                                FMAAmountText(poisha = est.estimatedProfitPoisha, currencySymbol = sym, privacyMode = privacy, color = colors.income, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(s.estimatedMaturityValue, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                AmountText(poisha = est.estimatedMaturityPoisha, currencySymbol = sym, privacyMode = privacy, color = fmaColors.savings, style = MaterialTheme.typography.titleSmall)
+                                Text(s.estimatedMaturityValue, style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
+                                FMAAmountText(poisha = est.estimatedMaturityPoisha, currencySymbol = sym, privacyMode = privacy, color = colors.savings, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(FmaSpacing.sm))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -143,10 +152,11 @@ fun DepositsScreen(
                         Text(
                             text = "${s.installmentChecklist}: $paidCount / ${planInst.size}  •  ${s.maturityDate}: ${DateTimeUtils.formatDate(plan.maturityDate, state.settings.dateFormat)}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = colors.secondaryText,
+                            modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = { onDeletePlan(plan.id) }) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = s.delete)
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = s.delete, tint = colors.expense)
                         }
                     }
                 }
@@ -161,56 +171,44 @@ fun DepositsScreen(
         var rateText by remember { mutableStateOf("8.5") }
         var tenureText by remember { mutableStateOf("24") }
         var notes by remember { mutableStateOf("") }
+        val amtPoisha = CurrencyFormatter.parseInputToPoisha(amountText) ?: 0L
+        val bps = ((rateText.toDoubleOrNull() ?: 0.0) * 100).toInt()
+        val tenure = tenureText.toIntOrNull() ?: 12
 
-        AlertDialog(
-            onDismissRequest = { showCreate = false },
-            title = { Text(s.addDepositPlan) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(value = inst, onValueChange = { inst = it }, label = { Text(s.institutionName) }, singleLine = true)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(DepositType.DPS, DepositType.FIXED_DEPOSIT).forEach { dt ->
-                            FilterChip(selected = type == dt, onClick = { type = dt }, label = { Text(dt.name) })
-                        }
-                    }
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { amountText = it },
-                        label = {
-                            Text(if (type == DepositType.FIXED_DEPOSIT) "${s.principalAmount} ($sym)" else "${s.monthlyInstallment} ($sym)")
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = rateText,
-                            onValueChange = { rateText = it },
-                            label = { Text(s.interestRatePct) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = tenureText,
-                            onValueChange = { tenureText = it },
-                            label = { Text(s.tenureMonths) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(s.notes) }, singleLine = true)
-                }
-            },
-            confirmButton = {
-                val amtPoisha = CurrencyFormatter.parseInputToPoisha(amountText) ?: 0L
-                val bps = ((rateText.toDoubleOrNull() ?: 0.0) * 100).toInt()
-                val tenure = tenureText.toIntOrNull() ?: 12
-                Button(
+        FMABottomSheet(title = s.addDepositPlan, onDismiss = { showCreate = false }) {
+            FMAInputField(value = inst, onValueChange = { inst = it }, label = s.institutionName)
+            FMASelectorRow(
+                items = listOf(DepositType.DPS.name to "DPS", DepositType.FIXED_DEPOSIT.name to "Fixed Deposit"),
+                selectedKey = type.name,
+                onSelect = { type = DepositType.valueOf(it) }
+            )
+            FMAInputField(
+                value = amountText,
+                onValueChange = { amountText = it },
+                label = if (type == DepositType.FIXED_DEPOSIT) "${s.principalAmount} ($sym)" else "${s.monthlyInstallment} ($sym)",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
+                FMAInputField(
+                    value = rateText,
+                    onValueChange = { rateText = it },
+                    label = s.interestRatePct,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f)
+                )
+                FMAInputField(
+                    value = tenureText,
+                    onValueChange = { tenureText = it },
+                    label = s.tenureMonths,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            FMAInputField(value = notes, onValueChange = { notes = it }, label = s.notes)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FmaSpacing.md)) {
+                FMAOutlinedButton(text = s.cancel, onClick = { showCreate = false }, modifier = Modifier.weight(1f))
+                FMAButton(
+                    text = s.save,
                     onClick = {
                         onCreatePlan(
                             inst,
@@ -224,11 +222,13 @@ fun DepositsScreen(
                         )
                         showCreate = false
                     },
-                    enabled = inst.isNotBlank() && amtPoisha > 0L
-                ) { Text(s.save) }
-            },
-            dismissButton = { TextButton(onClick = { showCreate = false }) { Text(s.cancel) } }
-        )
+                    enabled = inst.isNotBlank() && amtPoisha > 0L,
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 
     checklistPlan?.let { plan ->
@@ -236,47 +236,59 @@ fun DepositsScreen(
         var selectedWalletId by remember { mutableStateOf<String?>(activeWallets.firstOrNull()?.id) }
         val instList = state.depositInstallments.filter { it.planId == plan.id }
 
-        AlertDialog(
-            onDismissRequest = { checklistPlan = null },
-            title = { Text("${plan.institutionName} — ${s.installmentChecklist}") },
-            text = {
-                Column(
-                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (activeWallets.isNotEmpty()) {
-                        Text("Deduct installment from:", style = MaterialTheme.typography.labelSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(selected = selectedWalletId == null, onClick = { selectedWalletId = null }, label = { Text("Track Only") })
-                            activeWallets.take(2).forEach { w ->
-                                FilterChip(selected = selectedWalletId == w.id, onClick = { selectedWalletId = w.id }, label = { Text(w.name, maxLines = 1) })
+        FMABottomSheet(
+            title = s.installmentChecklist,
+            subtitle = plan.institutionName,
+            onDismiss = { checklistPlan = null }
+        ) {
+            if (activeWallets.isNotEmpty()) {
+                Text("Deduct installment from:", style = MaterialTheme.typography.labelMedium, color = colors.secondaryText)
+                FMASelectorRow(
+                    items = listOf("" to "Track Only") + activeWallets.map { it.id to it.name },
+                    selectedKey = selectedWalletId ?: "",
+                    onSelect = { selectedWalletId = it.takeIf { id -> id.isNotBlank() } }
+                )
+            }
+            FMACard {
+                instList.forEachIndexed { idx, inst ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                "#${inst.installmentNumber} • ${DateTimeUtils.formatDate(inst.dueDate, state.settings.dateFormat)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.primaryText
+                            )
+                            FMAAmountText(
+                                poisha = inst.amountPoisha,
+                                currencySymbol = sym,
+                                privacyMode = privacy,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (inst.isPaid) {
+                            StatusBadge(label = s.completed, containerColor = colors.incomeContainer, contentColor = colors.income)
+                        } else {
+                            FilledTonalButton(
+                                onClick = { onMarkInstallmentPaid(inst, plan, selectedWalletId) },
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = colors.accentContainer,
+                                    contentColor = colors.accent
+                                )
+                            ) {
+                                Text(s.markPaid)
                             }
                         }
                     }
-                    instList.forEach { inst ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("#${inst.installmentNumber} • ${DateTimeUtils.formatDate(inst.dueDate, state.settings.dateFormat)}", style = MaterialTheme.typography.bodyMedium)
-                                AmountText(poisha = inst.amountPoisha, currencySymbol = sym, privacyMode = privacy, style = MaterialTheme.typography.bodySmall)
-                            }
-                            if (inst.isPaid) {
-                                StatusBadge(label = s.completed, containerColor = fmaColors.incomeContainer, contentColor = fmaColors.income)
-                            } else {
-                                FilledTonalButton(onClick = { onMarkInstallmentPaid(inst, plan, selectedWalletId) }) {
-                                    Text(s.markPaid)
-                                }
-                            }
-                        }
-                        HorizontalDivider()
-                    }
+                    if (idx < instList.lastIndex) HorizontalDivider(color = colors.border)
                 }
-            },
-            confirmButton = { TextButton(onClick = { checklistPlan = null }) { Text(s.close) } }
-        )
+            }
+        }
     }
 
     if (showCalculator) {
@@ -299,46 +311,45 @@ fun DepositsScreen(
         )
         val calcEst = FinanceCalculator.calculateDepositMaturity(dummyPlan, emptyList())
 
-        AlertDialog(
-            onDismissRequest = { showCalculator = false },
-            title = { Text(s.maturityCalculator) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = type == DepositType.DPS, onClick = { type = DepositType.DPS }, label = { Text("DPS") })
-                        FilterChip(selected = type == DepositType.FIXED_DEPOSIT, onClick = { type = DepositType.FIXED_DEPOSIT }, label = { Text("Fixed Deposit") })
-                    }
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { amountText = it },
-                        label = { Text(if (type == DepositType.FIXED_DEPOSIT) s.principalAmount else s.monthlyInstallment) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = rateText,
-                            onValueChange = { rateText = it },
-                            label = { Text(s.interestRatePct) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = tenureText,
-                            onValueChange = { tenureText = it },
-                            label = { Text(s.tenureMonths) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    HorizontalDivider()
-                    Text("${s.expectedReturn}: ${CurrencyFormatter.formatPoisha(calcEst.estimatedProfitPoisha, sym, false)}", color = fmaColors.income)
-                    Text("${s.estimatedMaturityValue}: ${CurrencyFormatter.formatPoisha(calcEst.estimatedMaturityPoisha, sym, false)}", fontWeight = FontWeight.Bold, color = fmaColors.savings)
+        FMABottomSheet(title = s.maturityCalculator, onDismiss = { showCalculator = false }) {
+            FMASelectorRow(
+                items = listOf(DepositType.DPS.name to "DPS", DepositType.FIXED_DEPOSIT.name to "Fixed Deposit"),
+                selectedKey = type.name,
+                onSelect = { type = DepositType.valueOf(it) }
+            )
+            FMAInputField(
+                value = amountText,
+                onValueChange = { amountText = it },
+                label = if (type == DepositType.FIXED_DEPOSIT) s.principalAmount else s.monthlyInstallment,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
+                FMAInputField(
+                    value = rateText,
+                    onValueChange = { rateText = it },
+                    label = s.interestRatePct,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f)
+                )
+                FMAInputField(
+                    value = tenureText,
+                    onValueChange = { tenureText = it },
+                    label = s.tenureMonths,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            FMACard(containerColor = colors.elevatedSurface) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(s.expectedReturn, style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
+                    FMAAmountText(poisha = calcEst.estimatedProfitPoisha, currencySymbol = sym, privacyMode = false, color = colors.income, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                 }
-            },
-            confirmButton = { TextButton(onClick = { showCalculator = false }) { Text(s.close) } }
-        )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(s.estimatedMaturityValue, style = MaterialTheme.typography.titleSmall, color = colors.primaryText, fontWeight = FontWeight.SemiBold)
+                    FMAAmountText(poisha = calcEst.estimatedMaturityPoisha, currencySymbol = sym, privacyMode = false, color = colors.savings, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                }
+            }
+        }
     }
 }

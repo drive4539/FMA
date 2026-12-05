@@ -9,14 +9,27 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 @Immutable
 data class FmaSemanticColors(
+    val background: Color,
+    val surface: Color,
+    val elevatedSurface: Color,
+    val primaryText: Color,
+    val secondaryText: Color,
+    val border: Color,
+    val cardBorder: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val accentContainer: Color,
+    val navySurface: Color,
+    val navySurfaceElevated: Color,
+    val onNavySurface: Color,
     val income: Color,
     val incomeContainer: Color,
     val expense: Color,
@@ -25,82 +38,109 @@ data class FmaSemanticColors(
     val savingsContainer: Color,
     val warning: Color,
     val warningContainer: Color,
-    val cardBorder: Color,
     val isDark: Boolean
 )
 
 val LocalFmaColors = staticCompositionLocalOf {
     FmaSemanticColors(
-        income = IncomeGreenLight,
-        incomeContainer = IncomeGreenContainerLight,
-        expense = ExpenseCoralLight,
-        expenseContainer = ExpenseCoralContainerLight,
+        background = BackgroundLight,
+        surface = SurfaceLight,
+        elevatedSurface = ElevatedSurfaceLight,
+        primaryText = PrimaryTextLight,
+        secondaryText = SecondaryTextLight,
+        border = BorderLight,
+        cardBorder = BorderLight,
+        accent = AccentEmeraldLight,
+        onAccent = OnAccentEmeraldLight,
+        accentContainer = AccentEmeraldContainerLight,
+        navySurface = NavyPrimaryLight,
+        navySurfaceElevated = Color(0xFF1F3554),
+        onNavySurface = OnNavyPrimaryLight,
+        income = IncomeLight,
+        incomeContainer = IncomeContainerLight,
+        expense = ExpenseLight,
+        expenseContainer = ExpenseContainerLight,
         savings = SavingsBlueLight,
-        savingsContainer = SavingsBlueContainerLight,
-        warning = WarningAmberLight,
-        warningContainer = WarningAmberContainerLight,
-        cardBorder = OutlineLight,
+        savingsContainer = SavingsContainerLight,
+        warning = WarningLight,
+        warningContainer = WarningContainerLight,
         isDark = false
     )
 }
 
+val MaterialTheme.fmaColors: FmaSemanticColors
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalFmaColors.current
+
 private val LightColorScheme = lightColorScheme(
-    primary = EmeraldPrimaryLight,
-    onPrimary = OnEmeraldLight,
-    primaryContainer = EmeraldContainerLight,
-    onPrimaryContainer = OnEmeraldContainerLight,
-    secondary = SlateSecondaryLight,
-    onSecondary = OnSlateLight,
-    secondaryContainer = SlateContainerLight,
-    onSecondaryContainer = OnSlateContainerLight,
+    primary = NavyPrimaryLight,
+    onPrimary = OnNavyPrimaryLight,
+    primaryContainer = NavyContainerLight,
+    onPrimaryContainer = OnNavyContainerLight,
+    secondary = AccentEmeraldLight,
+    onSecondary = OnAccentEmeraldLight,
+    secondaryContainer = AccentEmeraldContainerLight,
+    onSecondaryContainer = OnAccentEmeraldContainerLight,
     tertiary = SavingsBlueLight,
     onTertiary = Color.White,
-    tertiaryContainer = SavingsBlueContainerLight,
+    tertiaryContainer = SavingsContainerLight,
     onTertiaryContainer = Color(0xFF0A2558),
     background = BackgroundLight,
-    onBackground = Color(0xFF0F1714),
+    onBackground = PrimaryTextLight,
     surface = SurfaceLight,
-    onSurface = Color(0xFF0F1714),
-    surfaceVariant = SurfaceVariantLight,
-    onSurfaceVariant = Color(0xFF46554E),
-    outline = OutlineLight,
-    error = ExpenseCoralLight,
+    onSurface = PrimaryTextLight,
+    surfaceVariant = ElevatedSurfaceLight,
+    onSurfaceVariant = SecondaryTextLight,
+    surfaceContainerLowest = SurfaceLight,
+    surfaceContainerLow = SurfaceLight,
+    surfaceContainer = ElevatedSurfaceLight,
+    surfaceContainerHigh = Color(0xFFECEFF4),
+    outline = BorderLight,
+    outlineVariant = BorderLight,
+    error = ExpenseLight,
     onError = Color.White,
-    errorContainer = ExpenseCoralContainerLight,
-    onErrorContainer = Color(0xFF69120D)
+    errorContainer = ExpenseContainerLight,
+    onErrorContainer = Color(0xFF7B1B24)
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = EmeraldPrimaryDark,
-    onPrimary = OnEmeraldDark,
-    primaryContainer = EmeraldContainerDark,
-    onPrimaryContainer = OnEmeraldContainerDark,
-    secondary = SlateSecondaryDark,
-    onSecondary = OnSlateDark,
-    secondaryContainer = SlateContainerDark,
-    onSecondaryContainer = OnSlateContainerDark,
+    primary = AccentEmeraldDark,
+    onPrimary = OnAccentEmeraldDark,
+    primaryContainer = AccentEmeraldContainerDark,
+    onPrimaryContainer = OnAccentEmeraldContainerDark,
+    secondary = AccentEmeraldDark,
+    onSecondary = OnAccentEmeraldDark,
+    secondaryContainer = ElevatedSurfaceDark,
+    onSecondaryContainer = PrimaryTextDark,
     tertiary = SavingsBlueDark,
-    onTertiary = Color(0xFF072357),
-    tertiaryContainer = SavingsBlueContainerDark,
-    onTertiaryContainer = Color(0xFFDBEAFE),
+    onTertiary = Color(0xFF081F4D),
+    tertiaryContainer = SavingsContainerDark,
+    onTertiaryContainer = Color(0xFFD6E5FF),
     background = BackgroundDark,
-    onBackground = Color(0xFFEAF2EE),
+    onBackground = PrimaryTextDark,
     surface = SurfaceDark,
-    onSurface = Color(0xFFEAF2EE),
-    surfaceVariant = SurfaceVariantDark,
-    onSurfaceVariant = Color(0xFFA7B8B0),
-    outline = OutlineDark,
-    error = ExpenseCoralDark,
+    onSurface = PrimaryTextDark,
+    surfaceVariant = ElevatedSurfaceDark,
+    onSurfaceVariant = SecondaryTextDark,
+    surfaceContainerLowest = BackgroundDark,
+    surfaceContainerLow = SurfaceDark,
+    surfaceContainer = SurfaceDark,
+    surfaceContainerHigh = ElevatedSurfaceDark,
+    outline = BorderDark,
+    outlineVariant = BorderDark,
+    error = ExpenseDark,
     onError = Color(0xFF470811),
-    errorContainer = ExpenseCoralContainerDark,
+    errorContainer = ExpenseContainerDark,
     onErrorContainer = Color(0xFFFFD9DF)
 )
 
 private val FmaShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraSmall = RoundedCornerShape(FmaRadius.xs),
+    small = RoundedCornerShape(FmaRadius.sm),
+    medium = RoundedCornerShape(FmaRadius.md),
+    large = RoundedCornerShape(FmaRadius.lg),
+    extraLarge = RoundedCornerShape(FmaRadius.xl)
 )
 
 @Composable
@@ -118,28 +158,52 @@ fun FmaTheme(
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val semanticColors = if (darkTheme) {
         FmaSemanticColors(
-            income = IncomeGreenDark,
-            incomeContainer = IncomeGreenContainerDark,
-            expense = ExpenseCoralDark,
-            expenseContainer = ExpenseCoralContainerDark,
+            background = BackgroundDark,
+            surface = SurfaceDark,
+            elevatedSurface = ElevatedSurfaceDark,
+            primaryText = PrimaryTextDark,
+            secondaryText = SecondaryTextDark,
+            border = BorderDark,
+            cardBorder = BorderDark,
+            accent = AccentEmeraldDark,
+            onAccent = OnAccentEmeraldDark,
+            accentContainer = AccentEmeraldContainerDark,
+            navySurface = NavySurfaceDark,
+            navySurfaceElevated = Color(0xFF223654),
+            onNavySurface = OnNavySurfaceDark,
+            income = IncomeDark,
+            incomeContainer = IncomeContainerDark,
+            expense = ExpenseDark,
+            expenseContainer = ExpenseContainerDark,
             savings = SavingsBlueDark,
-            savingsContainer = SavingsBlueContainerDark,
-            warning = WarningAmberDark,
-            warningContainer = WarningAmberContainerDark,
-            cardBorder = OutlineDark,
+            savingsContainer = SavingsContainerDark,
+            warning = WarningDark,
+            warningContainer = WarningContainerDark,
             isDark = true
         )
     } else {
         FmaSemanticColors(
-            income = IncomeGreenLight,
-            incomeContainer = IncomeGreenContainerLight,
-            expense = ExpenseCoralLight,
-            expenseContainer = ExpenseCoralContainerLight,
+            background = BackgroundLight,
+            surface = SurfaceLight,
+            elevatedSurface = ElevatedSurfaceLight,
+            primaryText = PrimaryTextLight,
+            secondaryText = SecondaryTextLight,
+            border = BorderLight,
+            cardBorder = BorderLight,
+            accent = AccentEmeraldLight,
+            onAccent = OnAccentEmeraldLight,
+            accentContainer = AccentEmeraldContainerLight,
+            navySurface = NavyPrimaryLight,
+            navySurfaceElevated = Color(0xFF1F3554),
+            onNavySurface = OnNavyPrimaryLight,
+            income = IncomeLight,
+            incomeContainer = IncomeContainerLight,
+            expense = ExpenseLight,
+            expenseContainer = ExpenseContainerLight,
             savings = SavingsBlueLight,
-            savingsContainer = SavingsBlueContainerLight,
-            warning = WarningAmberLight,
-            warningContainer = WarningAmberContainerLight,
-            cardBorder = OutlineLight,
+            savingsContainer = SavingsContainerLight,
+            warning = WarningLight,
+            warningContainer = WarningContainerLight,
             isDark = false
         )
     }

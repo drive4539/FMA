@@ -168,6 +168,43 @@ object DateTimeUtils {
         return fallbackMillis
     }
 
+    fun startOfDayMillis(epochMillis: Long, timeZoneId: String = "Asia/Dhaka"): Long {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone(timeZoneId)).apply {
+            timeInMillis = epochMillis
+        }
+        return startOfDay(cal)
+    }
+
+    fun formatDayGroupHeader(
+        dayStartMillis: Long,
+        todayLabel: String,
+        yesterdayLabel: String,
+        timeZoneId: String = "Asia/Dhaka"
+    ): String {
+        val tz = TimeZone.getTimeZone(timeZoneId)
+        val todayStart = startOfDay(Calendar.getInstance(tz))
+        val yesterdayCal = Calendar.getInstance(tz).apply { add(Calendar.DAY_OF_YEAR, -1) }
+        val yesterdayStart = startOfDay(yesterdayCal)
+        val formattedDate = SimpleDateFormat("EEE, dd MMM yyyy", Locale.ENGLISH).apply {
+            timeZone = tz
+        }.format(Date(dayStartMillis))
+        return when (dayStartMillis) {
+            todayStart -> "$todayLabel • $formattedDate"
+            yesterdayStart -> "$yesterdayLabel • $formattedDate"
+            else -> formattedDate
+        }
+    }
+
+    fun formatHeaderDate(epochMillis: Long = System.currentTimeMillis(), timeZoneId: String = "Asia/Dhaka"): String {
+        val sdf = SimpleDateFormat("EEEE, dd MMM yyyy", Locale.ENGLISH)
+        sdf.timeZone = TimeZone.getTimeZone(timeZoneId)
+        return sdf.format(Date(epochMillis))
+    }
+
+    fun currentHourOfDay(timeZoneId: String = "Asia/Dhaka"): Int {
+        return Calendar.getInstance(TimeZone.getTimeZone(timeZoneId)).get(Calendar.HOUR_OF_DAY)
+    }
+
     private fun startOfDay(cal: Calendar): Long {
         cal.set(Calendar.HOUR_OF_DAY, 0)
         cal.set(Calendar.MINUTE, 0)

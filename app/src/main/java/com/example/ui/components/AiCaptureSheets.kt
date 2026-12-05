@@ -10,10 +10,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -36,12 +38,12 @@ import com.example.core.LocalStrings
 import com.example.data.ai.ParsedReceiptResult
 import com.example.data.ai.ParsedSmsResult
 import com.example.data.local.*
-import com.example.ui.theme.LocalFmaColors
+import com.example.ui.theme.FmaRadius
+import com.example.ui.theme.FmaSpacing
+import com.example.ui.theme.fmaColors
 import com.example.ui.viewmodel.AiTaskState
 import java.io.File
-import kotlin.math.roundToLong
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SmartSmsParserDialog(
     smsState: AiTaskState<ParsedSmsResult>,
@@ -64,188 +66,216 @@ fun SmartSmsParserDialog(
     onDismiss: () -> Unit
 ) {
     val s = LocalStrings.current
+    val colors = MaterialTheme.fmaColors
     val activeWallets = wallets.filter { !it.isArchived }
     var rawSms by remember { mutableStateOf("") }
 
-    AlertDialog(
-        onDismissRequest = {
+    FMABottomSheet(
+        title = s.smartSmsParser,
+        subtitle = "bKash, Nagad, Rocket, bank or card SMS",
+        onDismiss = {
             onReset()
             onDismiss()
-        },
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Sms, contentDescription = s.smartSmsParser, tint = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(s.smartSmsParser)
+        }
+    ) {
+        FMAInputField(
+            value = rawSms,
+            onValueChange = { rawSms = it },
+            label = s.pasteSmsHint,
+            singleLine = false,
+            minLines = 3,
+            maxLines = 5,
+            modifier = Modifier.testTag("sms_input_field")
+        )
+
+        FMAButton(
+            text = s.parseWithAi,
+            onClick = { onParseSms(rawSms) },
+            enabled = rawSms.isNotBlank(),
+            isLoading = smsState is AiTaskState.Loading,
+            icon = Icons.Rounded.AutoAwesome,
+            containerColor = colors.accent,
+            contentColor = colors.onAccent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("parse_sms_btn")
+        )
+
+        when (smsState) {
+            is AiTaskState.Loading -> {
+                FMALoadingState(message = s.loadingLabel)
             }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = rawSms,
-                    onValueChange = { rawSms = it },
-                    label = { Text(s.pasteSmsHint) },
-                    minLines = 3,
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth().testTag("sms_input_field")
+            is AiTaskState.Error -> {
+                FMAErrorState(
+                    message = smsState.message,
+                    onRetry = if (rawSms.isNotBlank()) {
+                        { onParseSms(rawSms) }
+                    } else null
                 )
-
-                Button(
-                    onClick = { onParseSms(rawSms) },
-                    enabled = rawSms.isNotBlank() && smsState !is AiTaskState.Loading,
-                    modifier = Modifier.fillMaxWidth().testTag("parse_sms_btn")
-                ) {
-                    if (smsState is AiTaskState.Loading) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Text(s.parseWithAi)
-                }
-
-                when (smsState) {
-                    is AiTaskState.Error -> {
-                        Surface(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.fillMaxWidth()
+            }
+            is AiTaskState.Success -> {
+                val parsed = smsState.data
+                if (smsState.duplicateReferenceDetected) {
+                    FMACard(
+                        containerColor = colors.warningContainer,
+                        borderColor = colors.warning.copy(alpha = 0.4f),
+                        contentPadding = PaddingValues(FmaSpacing.md),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)
                         ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Warning,
+                                contentDescription = null,
+                                tint = colors.warning,
+                                modifier = Modifier.size(18.dp)
+                            )
                             Text(
-                                text = smsState.message,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                text = s.duplicateRefWarning,
+                                color = colors.warning,
                                 style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(10.dp)
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
-                    is AiTaskState.Success -> {
-                        val parsed = smsState.data
-                        if (smsState.duplicateReferenceDetected) {
-                            Surface(
-                                color = LocalFmaColors.current.warningContainer,
-                                shape = MaterialTheme.shapes.small,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = s.duplicateRefWarning,
-                                    color = LocalFmaColors.current.warning,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(10.dp)
+                }
+
+                var txType by remember(parsed) {
+                    mutableStateOf(
+                        when (parsed.transactionType.uppercase()) {
+                            "INCOME" -> TransactionType.INCOME
+                            "TRANSFER" -> TransactionType.TRANSFER
+                            else -> TransactionType.EXPENSE
+                        }
+                    )
+                }
+                var amountText by remember(parsed) { mutableStateOf(String.format("%.2f", parsed.amountTaka)) }
+                var desc by remember(parsed) { mutableStateOf(parsed.merchantOrSender) }
+                var refId by remember(parsed) { mutableStateOf(parsed.referenceId) }
+                var notes by remember(parsed) { mutableStateOf(parsed.notes) }
+
+                val matchedWallet = activeWallets.firstOrNull {
+                    it.name.contains(parsed.suggestedWalletHint, ignoreCase = true) ||
+                        it.type.name.contains(parsed.suggestedWalletHint, ignoreCase = true)
+                } ?: activeWallets.firstOrNull()
+                var selectedWalletId by remember(parsed) { mutableStateOf(matchedWallet?.id ?: "") }
+
+                val matchedCat = categories.firstOrNull {
+                    it.nameEn.equals(parsed.suggestedCategoryName, ignoreCase = true)
+                } ?: categories.firstOrNull {
+                    it.type == if (txType == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
+                }
+                var selectedCatId by remember(parsed) { mutableStateOf(matchedCat?.id) }
+
+                FMACard(
+                    containerColor = colors.elevatedSurface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = s.reviewAndConfirm,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.accent
+                    )
+                    Spacer(modifier = Modifier.height(FmaSpacing.sm))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
+                        listOf(TransactionType.EXPENSE to s.expense, TransactionType.INCOME to s.income).forEach { (t, lbl) ->
+                            val selected = txType == t
+                            FilterChip(
+                                selected = selected,
+                                onClick = { txType = t },
+                                label = { Text(lbl) },
+                                shape = CircleShape,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = if (t == TransactionType.INCOME) colors.income else colors.expense,
+                                    selectedLabelColor = androidx.compose.ui.graphics.Color.White,
+                                    containerColor = colors.surface,
+                                    labelColor = colors.secondaryText
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                    FMAInputField(
+                        value = amountText,
+                        onValueChange = { amountText = it },
+                        label = "${s.amount} ($currencySymbol)",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
+                    Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                    FMAInputField(
+                        value = desc,
+                        onValueChange = { desc = it },
+                        label = s.description
+                    )
+                    Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                    FMAInputField(
+                        value = refId,
+                        onValueChange = { refId = it },
+                        label = "Reference / TrxID"
+                    )
+
+                    if (activeWallets.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                        Text(
+                            text = s.wallet,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.secondaryText
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)
+                        ) {
+                            activeWallets.forEach { w ->
+                                FilterChip(
+                                    selected = selectedWalletId == w.id,
+                                    onClick = { selectedWalletId = w.id },
+                                    label = { Text(w.name, maxLines = 1) },
+                                    shape = CircleShape
                                 )
                             }
                         }
-
-                        Text(s.reviewAndConfirm, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-
-                        var txType by remember(parsed) {
-                            mutableStateOf(
-                                when (parsed.transactionType.uppercase()) {
-                                    "INCOME" -> TransactionType.INCOME
-                                    "TRANSFER" -> TransactionType.TRANSFER
-                                    else -> TransactionType.EXPENSE
-                                }
-                            )
-                        }
-                        var amountText by remember(parsed) { mutableStateOf(String.format("%.2f", parsed.amountTaka)) }
-                        var desc by remember(parsed) { mutableStateOf(parsed.merchantOrSender) }
-                        var refId by remember(parsed) { mutableStateOf(parsed.referenceId) }
-                        var notes by remember(parsed) { mutableStateOf(parsed.notes) }
-
-                        val matchedWallet = activeWallets.firstOrNull {
-                            it.name.contains(parsed.suggestedWalletHint, ignoreCase = true) ||
-                                it.type.name.contains(parsed.suggestedWalletHint, ignoreCase = true)
-                        } ?: activeWallets.firstOrNull()
-                        var selectedWalletId by remember(parsed) { mutableStateOf(matchedWallet?.id ?: "") }
-
-                        val matchedCat = categories.firstOrNull {
-                            it.nameEn.equals(parsed.suggestedCategoryName, ignoreCase = true)
-                        } ?: categories.firstOrNull {
-                            it.type == if (txType == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
-                        }
-                        var selectedCatId by remember(parsed) { mutableStateOf(matchedCat?.id) }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(TransactionType.EXPENSE to s.expense, TransactionType.INCOME to s.income).forEach { (t, lbl) ->
-                                FilterChip(selected = txType == t, onClick = { txType = t }, label = { Text(lbl) })
-                            }
-                        }
-
-                        OutlinedTextField(
-                            value = amountText,
-                            onValueChange = { amountText = it },
-                            label = { Text("${s.amount} ($currencySymbol)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = desc,
-                            onValueChange = { desc = it },
-                            label = { Text(s.description) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = refId,
-                            onValueChange = { refId = it },
-                            label = { Text("Reference / TrxID") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        if (activeWallets.isNotEmpty()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                activeWallets.take(3).forEach { w ->
-                                    FilterChip(
-                                        selected = selectedWalletId == w.id,
-                                        onClick = { selectedWalletId = w.id },
-                                        label = { Text(w.name, maxLines = 1) }
-                                    )
-                                }
-                            }
-                        }
-
-                        Button(
-                            onClick = {
-                                val poisha = CurrencyFormatter.parseInputToPoisha(amountText) ?: 0L
-                                if (poisha > 0L && selectedWalletId.isNotBlank()) {
-                                    onConfirmSave(
-                                        txType,
-                                        poisha,
-                                        selectedWalletId,
-                                        selectedCatId,
-                                        DateTimeUtils.parseIsoDateOrFallback(parsed.dateIso),
-                                        desc,
-                                        notes,
-                                        refId.takeIf { it.isNotBlank() }
-                                    )
-                                    onReset()
-                                    onDismiss()
-                                }
-                            },
-                            enabled = activeWallets.isNotEmpty() && (CurrencyFormatter.parseInputToPoisha(amountText) ?: 0L) > 0L,
-                            modifier = Modifier.fillMaxWidth().testTag("confirm_sms_save_btn")
-                        ) {
-                            Text(s.confirm)
-                        }
                     }
-                    else -> Unit
+
+                    Spacer(modifier = Modifier.height(FmaSpacing.md))
+                    val parsedPoisha = CurrencyFormatter.parseInputToPoisha(amountText) ?: 0L
+                    FMAButton(
+                        text = s.confirm,
+                        onClick = {
+                            if (parsedPoisha > 0L && selectedWalletId.isNotBlank()) {
+                                onConfirmSave(
+                                    txType,
+                                    parsedPoisha,
+                                    selectedWalletId,
+                                    selectedCatId,
+                                    DateTimeUtils.parseIsoDateOrFallback(parsed.dateIso),
+                                    desc,
+                                    notes,
+                                    refId.takeIf { it.isNotBlank() }
+                                )
+                                onReset()
+                                onDismiss()
+                            }
+                        },
+                        enabled = activeWallets.isNotEmpty() && parsedPoisha > 0L,
+                        containerColor = colors.accent,
+                        contentColor = colors.onAccent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("confirm_sms_save_btn")
+                    )
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = {
-                onReset()
-                onDismiss()
-            }) { Text(s.close) }
+            else -> Unit
         }
-    )
+    }
 }
 
 @Composable
@@ -268,6 +298,7 @@ fun AiReceiptScannerDialog(
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
+    val colors = MaterialTheme.fmaColors
     val activeWallets = wallets.filter { !it.isArchived }
 
     var selectedBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -342,204 +373,185 @@ fun AiReceiptScannerDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = {
+    FMABottomSheet(
+        title = s.aiReceiptScanner,
+        subtitle = s.receiptPrivacyNote,
+        onDismiss = {
             onReset()
             onDismiss()
-        },
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.DocumentScanner, contentDescription = s.aiReceiptScanner, tint = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(s.aiReceiptScanner)
-            }
-        },
-        text = {
-            Column(
+        }
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            FMAOutlinedButton(
+                text = s.uploadReceiptPhoto,
+                icon = Icons.Rounded.PhotoLibrary,
+                onClick = {
+                    try {
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    } catch (_: ActivityNotFoundException) {
+                        localMediaError = "No photo picker available on this device."
+                    } catch (e: Exception) {
+                        localMediaError = e.localizedMessage ?: "Unable to open photo picker."
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            )
+            FMAOutlinedButton(
+                text = s.captureReceiptCamera,
+                icon = Icons.Rounded.CameraAlt,
+                onClick = {
+                    try {
+                        val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
+                        val file = File(dir, "receipt_${System.currentTimeMillis()}.jpg")
+                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                        tempCameraUri = uri
+                        cameraLauncher.launch(uri)
+                    } catch (_: ActivityNotFoundException) {
+                        localMediaError = "No camera app available on this device."
+                    } catch (e: Exception) {
+                        localMediaError = e.localizedMessage ?: "Unable to open camera."
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        localMediaError?.let { err ->
+            FMAErrorState(message = err)
+        }
+
+        selectedBitmap?.let { bmp ->
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = "Receipt Preview",
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = s.receiptPrivacyNote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    .height(170.dp)
+                    .clip(RoundedCornerShape(FmaRadius.md))
+            )
+            FMAButton(
+                text = s.scanReceiptWithAi,
+                onClick = { onScanBitmap(bmp) },
+                isLoading = receiptState is AiTaskState.Loading,
+                icon = Icons.Rounded.DocumentScanner,
+                containerColor = colors.accent,
+                contentColor = colors.onAccent,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        when (receiptState) {
+            is AiTaskState.Loading -> {
+                FMALoadingState(message = s.loadingLabel)
+            }
+            is AiTaskState.Error -> {
+                FMAErrorState(
+                    message = receiptState.message,
+                    onRetry = selectedBitmap?.let { bmp -> { onScanBitmap(bmp) } }
                 )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = {
-                            try {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            } catch (_: ActivityNotFoundException) {
-                                localMediaError = "No photo picker available on this device."
-                            } catch (e: Exception) {
-                                localMediaError = e.localizedMessage ?: "Unable to open photo picker."
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = s.uploadReceiptPhoto, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(s.uploadReceiptPhoto, maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            try {
-                                val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
-                                val file = File(dir, "receipt_${System.currentTimeMillis()}.jpg")
-                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                tempCameraUri = uri
-                                cameraLauncher.launch(uri)
-                            } catch (_: ActivityNotFoundException) {
-                                localMediaError = "No camera app available on this device."
-                            } catch (e: Exception) {
-                                localMediaError = e.localizedMessage ?: "Unable to open camera."
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.CameraAlt, contentDescription = s.captureReceiptCamera, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(s.captureReceiptCamera, maxLines = 1)
-                    }
+            }
+            is AiTaskState.Success -> {
+                val parsed = receiptState.data
+                var merchant by remember(parsed) { mutableStateOf(parsed.merchantName) }
+                var totalText by remember(parsed) { mutableStateOf(String.format("%.2f", parsed.totalAmountTaka)) }
+                var notes by remember(parsed) {
+                    val itemsBlock = if (parsed.items.isNotEmpty()) parsed.items.joinToString(", ") else ""
+                    mutableStateOf(listOf(parsed.notes, itemsBlock).filter { it.isNotBlank() }.joinToString(" | "))
                 }
+                var selectedWalletId by remember(parsed) { mutableStateOf(activeWallets.firstOrNull()?.id ?: "") }
+                val matchedCat = categories.firstOrNull {
+                    it.nameEn.equals(parsed.suggestedCategoryName, ignoreCase = true)
+                } ?: categories.firstOrNull { it.type == CategoryType.EXPENSE }
 
-                localMediaError?.let { err ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = err,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-                }
-
-                selectedBitmap?.let { bmp ->
-                    Image(
-                        bitmap = bmp.asImageBitmap(),
-                        contentDescription = "Receipt Preview",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(150.dp)
-                            .clip(MaterialTheme.shapes.medium)
+                FMACard(
+                    containerColor = colors.elevatedSurface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = s.reviewAndConfirm,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.accent
                     )
-                    Button(
-                        onClick = { onScanBitmap(bmp) },
-                        enabled = receiptState !is AiTaskState.Loading,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (receiptState is AiTaskState.Loading) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Text(s.scanReceiptWithAi)
-                    }
-                }
+                    Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                    FMAInputField(
+                        value = merchant,
+                        onValueChange = { merchant = it },
+                        label = s.description
+                    )
+                    Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                    FMAInputField(
+                        value = totalText,
+                        onValueChange = { totalText = it },
+                        label = "${s.amount} ($currencySymbol)",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
+                    Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                    FMAInputField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = s.extractedItems,
+                        singleLine = false,
+                        maxLines = 3
+                    )
 
-                when (receiptState) {
-                    is AiTaskState.Error -> {
-                        Surface(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.fillMaxWidth()
+                    if (activeWallets.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                        Text(
+                            text = s.wallet,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.secondaryText
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)
                         ) {
-                            Text(
-                                text = receiptState.message,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(10.dp)
-                            )
-                        }
-                    }
-                    is AiTaskState.Success -> {
-                        val parsed = receiptState.data
-                        var merchant by remember(parsed) { mutableStateOf(parsed.merchantName) }
-                        var totalText by remember(parsed) { mutableStateOf(String.format("%.2f", parsed.totalAmountTaka)) }
-                        var notes by remember(parsed) {
-                            val itemsBlock = if (parsed.items.isNotEmpty()) parsed.items.joinToString(", ") else ""
-                            mutableStateOf(listOf(parsed.notes, itemsBlock).filter { it.isNotBlank() }.joinToString(" | "))
-                        }
-                        var selectedWalletId by remember(parsed) { mutableStateOf(activeWallets.firstOrNull()?.id ?: "") }
-                        val matchedCat = categories.firstOrNull {
-                            it.nameEn.equals(parsed.suggestedCategoryName, ignoreCase = true)
-                        } ?: categories.firstOrNull { it.type == CategoryType.EXPENSE }
-
-                        Text(s.reviewAndConfirm, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        OutlinedTextField(
-                            value = merchant,
-                            onValueChange = { merchant = it },
-                            label = { Text(s.description) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = totalText,
-                            onValueChange = { totalText = it },
-                            label = { Text("${s.amount} ($currencySymbol)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = notes,
-                            onValueChange = { notes = it },
-                            label = { Text(s.extractedItems) },
-                            maxLines = 3,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (activeWallets.isNotEmpty()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                activeWallets.take(3).forEach { w ->
-                                    FilterChip(
-                                        selected = selectedWalletId == w.id,
-                                        onClick = { selectedWalletId = w.id },
-                                        label = { Text(w.name, maxLines = 1) }
-                                    )
-                                }
+                            activeWallets.forEach { w ->
+                                FilterChip(
+                                    selected = selectedWalletId == w.id,
+                                    onClick = { selectedWalletId = w.id },
+                                    label = { Text(w.name, maxLines = 1) },
+                                    shape = CircleShape
+                                )
                             }
                         }
-                        Button(
-                            onClick = {
-                                val poisha = CurrencyFormatter.parseInputToPoisha(totalText) ?: 0L
-                                if (poisha > 0L && selectedWalletId.isNotBlank()) {
-                                    onConfirmSave(
-                                        poisha,
-                                        selectedWalletId,
-                                        matchedCat?.id,
-                                        DateTimeUtils.parseIsoDateOrFallback(parsed.dateIso),
-                                        merchant,
-                                        notes
-                                    )
-                                    onReset()
-                                    onDismiss()
-                                }
-                            },
-                            enabled = activeWallets.isNotEmpty() && (CurrencyFormatter.parseInputToPoisha(totalText) ?: 0L) > 0L,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(s.confirm)
-                        }
                     }
-                    else -> Unit
+
+                    Spacer(modifier = Modifier.height(FmaSpacing.md))
+                    val parsedPoisha = CurrencyFormatter.parseInputToPoisha(totalText) ?: 0L
+                    FMAButton(
+                        text = s.confirm,
+                        onClick = {
+                            if (parsedPoisha > 0L && selectedWalletId.isNotBlank()) {
+                                onConfirmSave(
+                                    parsedPoisha,
+                                    selectedWalletId,
+                                    matchedCat?.id,
+                                    DateTimeUtils.parseIsoDateOrFallback(parsed.dateIso),
+                                    merchant,
+                                    notes
+                                )
+                                onReset()
+                                onDismiss()
+                            }
+                        },
+                        enabled = activeWallets.isNotEmpty() && parsedPoisha > 0L,
+                        containerColor = colors.accent,
+                        contentColor = colors.onAccent,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = {
-                onReset()
-                onDismiss()
-            }) { Text(s.close) }
+            else -> Unit
         }
-    )
+    }
 }

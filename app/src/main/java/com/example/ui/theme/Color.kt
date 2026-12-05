@@ -2,67 +2,77 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Deep Emerald & Soft Neutral Brand Palette
-val EmeraldPrimaryLight = Color(0xFF0D6E4E)
-val OnEmeraldLight = Color(0xFFFFFFFF)
-val EmeraldContainerLight = Color(0xFFC8F3DF)
-val OnEmeraldContainerLight = Color(0xFF002114)
+// ==================================================
+// LIGHT THEME PALETTE (Premium Fintech: Navy + Emerald)
+// ==================================================
+val NavyPrimaryLight = Color(0xFF14243A)
+val OnNavyPrimaryLight = Color(0xFFFFFFFF)
+val NavyContainerLight = Color(0xFFE4EAF2)
+val OnNavyContainerLight = Color(0xFF14243A)
 
-val SlateSecondaryLight = Color(0xFF475569)
-val OnSlateLight = Color(0xFFFFFFFF)
-val SlateContainerLight = Color(0xFFE2E8F0)
-val OnSlateContainerLight = Color(0xFF0F172A)
+val AccentEmeraldLight = Color(0xFF16A779)
+val OnAccentEmeraldLight = Color(0xFFFFFFFF)
+val AccentEmeraldContainerLight = Color(0xFFE4F7F0)
+val OnAccentEmeraldContainerLight = Color(0xFF0A4D38)
 
-val BackgroundLight = Color(0xFFF6F8F7)
+val BackgroundLight = Color(0xFFF7F8FA)
 val SurfaceLight = Color(0xFFFFFFFF)
-val SurfaceVariantLight = Color(0xFFEBF0ED)
-val OutlineLight = Color(0xFFD0DBD5)
+val ElevatedSurfaceLight = Color(0xFFF1F4F8)
+val PrimaryTextLight = Color(0xFF182230)
+val SecondaryTextLight = Color(0xFF788392)
+val BorderLight = Color(0xFFE8ECF1)
 
-val EmeraldPrimaryDark = Color(0xFF4FD1A5)
-val OnEmeraldDark = Color(0xFF003825)
-val EmeraldContainerDark = Color(0xFF095139)
-val OnEmeraldContainerDark = Color(0xFFC8F3DF)
+// ==================================================
+// DARK THEME PALETTE (Deep Slate-Navy + Emerald)
+// ==================================================
+val BackgroundDark = Color(0xFF0D1522)
+val SurfaceDark = Color(0xFF172538)
+val ElevatedSurfaceDark = Color(0xFF1D2D42)
+val PrimaryTextDark = Color(0xFFF1F5F9)
+val SecondaryTextDark = Color(0xFF9AA9BB)
+val BorderDark = Color(0xFF293B50)
 
-val SlateSecondaryDark = Color(0xFF94A3B8)
-val OnSlateDark = Color(0xFF1E293B)
-val SlateContainerDark = Color(0xFF283548)
-val OnSlateContainerDark = Color(0xFFE2E8F0)
+val AccentEmeraldDark = Color(0xFF25C997)
+val OnAccentEmeraldDark = Color(0xFF062E22)
+val AccentEmeraldContainerDark = Color(0xFF123A32)
+val OnAccentEmeraldContainerDark = Color(0xFFB5F4DF)
 
-val BackgroundDark = Color(0xFF0B1210)
-val SurfaceDark = Color(0xFF131D19)
-val SurfaceVariantDark = Color(0xFF1C2924)
-val OutlineDark = Color(0xFF2C3E37)
+val NavySurfaceDark = Color(0xFF1A2B42)
+val OnNavySurfaceDark = Color(0xFFF1F5F9)
 
-// Semantic Financial Colors
-val IncomeGreenLight = Color(0xFF15803D)
-val IncomeGreenContainerLight = Color(0xFFDCFCE7)
-val IncomeGreenDark = Color(0xFF4ADE80)
-val IncomeGreenContainerDark = Color(0xFF14532D)
+// ==================================================
+// SEMANTIC FINANCIAL STATUS COLORS
+// ==================================================
+val IncomeLight = Color(0xFF16A779)
+val IncomeContainerLight = Color(0xFFE4F7F0)
+val IncomeDark = Color(0xFF25C997)
+val IncomeContainerDark = Color(0xFF11352E)
 
-val ExpenseCoralLight = Color(0xFFD9382E)
-val ExpenseCoralContainerLight = Color(0xFFFEE2E2)
-val ExpenseCoralDark = Color(0xFFFB7185)
-val ExpenseCoralContainerDark = Color(0xFF5F1622)
+val ExpenseLight = Color(0xFFE35D6A)
+val ExpenseContainerLight = Color(0xFFFCECED)
+val ExpenseDark = Color(0xFFF07882)
+val ExpenseContainerDark = Color(0xFF3E1F27)
 
-val SavingsBlueLight = Color(0xFF2563EB)
-val SavingsBlueContainerLight = Color(0xFFDBEAFE)
-val SavingsBlueDark = Color(0xFF60A5FA)
-val SavingsBlueContainerDark = Color(0xFF1E3A8A)
+val WarningLight = Color(0xFFE8A23B)
+val WarningContainerLight = Color(0xFFFDF3E3)
+val WarningDark = Color(0xFFF0B85A)
+val WarningContainerDark = Color(0xFF3A2D18)
 
-val WarningAmberLight = Color(0xFFD97706)
-val WarningAmberContainerLight = Color(0xFFFEF3C7)
-val WarningAmberDark = Color(0xFFFBBF24)
-val WarningAmberContainerDark = Color(0xFF5C3A05)
+val SavingsBlueLight = Color(0xFF2E6CE6)
+val SavingsContainerLight = Color(0xFFEAF1FD)
+val SavingsBlueDark = Color(0xFF5D99FF)
+val SavingsContainerDark = Color(0xFF192B4A)
 
+// Curated harmonious chart palette aligned with Navy & Emerald fintech aesthetic
 val ChartPalette = listOf(
-    Color(0xFF0D6E4E),
-    Color(0xFF2563EB),
-    Color(0xFFE14D43),
-    Color(0xFFD97706),
-    Color(0xFF7C3AED),
-    Color(0xFF0891B2),
-    Color(0xFFDB2777),
-    Color(0xFF4F46E5),
-    Color(0xFF059669),
-    Color(0xFF64748B)
+    Color(0xFF16A779),
+    Color(0xFF2E6CE6),
+    Color(0xFFE35D6A),
+    Color(0xFFE8A23B),
+    Color(0xFF7C5DFA),
+    Color(0xFF149DB6),
+    Color(0xFFDF578C),
+    Color(0xFF14243A),
+    Color(0xFF25C997),
+    Color(0xFF788392)
 )

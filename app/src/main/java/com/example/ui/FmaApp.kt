@@ -5,30 +5,39 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.AppLanguage
 import com.example.core.DateTimeUtils
 import com.example.core.LocalStrings
 import com.example.core.stringsFor
-import com.example.ui.theme.ThemeMode
+import com.example.data.local.LoanDirection
 import com.example.data.local.LoanStatus
 import com.example.data.local.RecurrenceStatus
 import com.example.data.local.TransactionEntity
 import com.example.data.local.TransactionType
 import com.example.ui.components.*
 import com.example.ui.screens.*
-import com.example.ui.theme.FmaTheme
+import com.example.ui.theme.*
 import com.example.ui.viewmodel.MainAppViewModel
 import com.example.ui.viewmodel.PlanningViewModel
 import com.example.ui.viewmodel.SettingsSecurityViewModel
@@ -86,11 +95,23 @@ fun FmaApp(
         onDispose {}
     }
 
+    // Prevent startup theme flash before DataStore emits initial user settings
+    if (!secState.hasLoaded) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(if (systemInDark) BackgroundDark else BackgroundLight)
+        )
+        return
+    }
+
     CompositionLocalProvider(LocalStrings provides strings) {
         FmaTheme(
             themeMode = settings.themeMode,
-            isBengali = settings.language == com.example.core.AppLanguage.BN
+            isBengali = settings.language == AppLanguage.BN
         ) {
+            val colors = MaterialTheme.fmaColors
+
             if (secState.isLocked) {
                 PinLockScreen(
                     biometricEnabled = settings.biometricEnabled,
@@ -101,7 +122,7 @@ fun FmaApp(
             }
 
             var currentRoute by remember { mutableStateOf(FmaRoute.DASHBOARD) }
-            var planningSubTab by remember { mutableStateOf(FmaRoute.BUDGETS) }
+            var planningSubTab by remember { mutableStateOf(FmaRoute.ANALYTICS) }
 
             var showQuickEntry by remember { mutableStateOf(false) }
             var showTxEditor by remember { mutableStateOf(false) }
@@ -109,210 +130,254 @@ fun FmaApp(
             var editingTx by remember { mutableStateOf<TransactionEntity?>(null) }
             var showSmsParser by remember { mutableStateOf(false) }
             var showReceiptScanner by remember { mutableStateOf(false) }
-            var showActionMenu by remember { mutableStateOf(false) }
-            var showRemindersDialog by remember { mutableStateOf(false) }
+            var showActionSheet by remember { mutableStateOf(false) }
+            var showRemindersSheet by remember { mutableStateOf(false) }
 
             if (currentRoute != FmaRoute.DASHBOARD) {
                 BackHandler { currentRoute = FmaRoute.DASHBOARD }
             }
 
+            val planningRoutes = remember {
+                setOf(FmaRoute.ANALYTICS, FmaRoute.BUDGETS, FmaRoute.LOANS, FmaRoute.SAVINGS, FmaRoute.DEPOSITS)
+            }
+
             val routeTitle = when (currentRoute) {
                 FmaRoute.DASHBOARD -> strings.appName
-                FmaRoute.TRANSACTIONS -> strings.navTransactions
+                FmaRoute.TRANSACTIONS -> strings.navActivity
                 FmaRoute.WALLETS -> strings.navWallets
                 FmaRoute.BUDGETS -> strings.navBudgets
-                FmaRoute.ANALYTICS -> strings.navAnalytics
+                FmaRoute.ANALYTICS -> strings.navInsights
                 FmaRoute.LOANS -> strings.navLoans
                 FmaRoute.SAVINGS -> strings.navSavings
                 FmaRoute.DEPOSITS -> strings.navDeposits
                 FmaRoute.SETTINGS -> strings.navSettings
             }
 
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize().background(colors.background)) {
                 val isExpanded = maxWidth >= 840.dp
 
                 Row(modifier = Modifier.fillMaxSize()) {
                     if (isExpanded) {
                         NavigationRail(
-                            modifier = Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing)
+                            containerColor = colors.surface,
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .windowInsetsPadding(WindowInsets.safeDrawing)
                         ) {
                             val railItems = listOf(
-                                Triple(FmaRoute.DASHBOARD, strings.navDashboard, Icons.Rounded.Dashboard),
-                                Triple(FmaRoute.TRANSACTIONS, strings.navTransactions, Icons.Rounded.ReceiptLong),
+                                Triple(FmaRoute.DASHBOARD, strings.navHome, Icons.Rounded.Dashboard),
                                 Triple(FmaRoute.WALLETS, strings.navWallets, Icons.Rounded.AccountBalanceWallet),
+                                Triple(FmaRoute.TRANSACTIONS, strings.navActivity, Icons.Rounded.ReceiptLong),
+                                Triple(FmaRoute.ANALYTICS, strings.navInsights, Icons.Rounded.Insights),
                                 Triple(FmaRoute.BUDGETS, strings.navBudgets, Icons.Rounded.PieChart),
-                                Triple(FmaRoute.ANALYTICS, strings.navAnalytics, Icons.Rounded.BarChart),
                                 Triple(FmaRoute.LOANS, strings.navLoans, Icons.Rounded.Handshake),
                                 Triple(FmaRoute.SAVINGS, strings.navSavings, Icons.Rounded.Savings),
                                 Triple(FmaRoute.DEPOSITS, strings.navDeposits, Icons.Rounded.AccountBalance),
                                 Triple(FmaRoute.SETTINGS, strings.navSettings, Icons.Rounded.Settings)
                             )
+                            Spacer(modifier = Modifier.height(FmaSpacing.sm))
                             railItems.forEach { (route, label, icon) ->
+                                val selected = currentRoute == route
                                 NavigationRailItem(
-                                    selected = currentRoute == route,
-                                    onClick = { currentRoute = route },
+                                    selected = selected,
+                                    onClick = {
+                                        if (route in planningRoutes) planningSubTab = route
+                                        currentRoute = route
+                                    },
                                     icon = { Icon(icon, contentDescription = label) },
-                                    label = { Text(label, maxLines = 1) }
+                                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = colors.accent,
+                                        selectedTextColor = colors.accent,
+                                        indicatorColor = colors.accentContainer,
+                                        unselectedIconColor = colors.secondaryText,
+                                        unselectedTextColor = colors.secondaryText
+                                    )
                                 )
                             }
                         }
+                        VerticalDivider(color = colors.border)
                     }
 
                     Scaffold(
                         modifier = Modifier.weight(1f).fillMaxHeight(),
+                        containerColor = colors.background,
                         contentWindowInsets = WindowInsets.safeDrawing,
                         topBar = {
-                            TopAppBar(
-                                title = {
-                                    Text(
-                                        text = routeTitle,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                },
-                                actions = {
-                                    IconButton(
-                                        onClick = { currentRoute = FmaRoute.TRANSACTIONS },
-                                        modifier = Modifier.testTag("topbar_search_btn")
-                                    ) {
-                                        Icon(Icons.Rounded.Search, contentDescription = strings.search)
-                                    }
-                                    IconButton(
-                                        onClick = { showRemindersDialog = true },
-                                        modifier = Modifier.testTag("topbar_reminders_btn")
-                                    ) {
-                                        Icon(Icons.Rounded.NotificationsNone, contentDescription = strings.upcomingPayments)
-                                    }
-                                    IconButton(
-                                        onClick = { mainVm.togglePrivacyMode() },
-                                        modifier = Modifier.testTag("topbar_privacy_btn")
-                                    ) {
-                                        Icon(
-                                            imageVector = if (settings.privacyMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                            contentDescription = if (settings.privacyMode) strings.privacyModeOn else strings.privacyModeOff
+                            if (currentRoute != FmaRoute.DASHBOARD) {
+                                Surface(
+                                    color = colors.surface,
+                                    tonalElevation = 0.dp
+                                ) {
+                                    Column {
+                                        TopAppBar(
+                                            colors = TopAppBarDefaults.topAppBarColors(
+                                                containerColor = colors.surface,
+                                                titleContentColor = colors.primaryText
+                                            ),
+                                            title = {
+                                                Text(
+                                                    text = routeTitle,
+                                                    style = MaterialTheme.typography.titleLarge,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            },
+                                            actions = {
+                                                if (currentRoute != FmaRoute.TRANSACTIONS) {
+                                                    IconButton(
+                                                        onClick = { currentRoute = FmaRoute.TRANSACTIONS },
+                                                        modifier = Modifier.testTag("topbar_search_btn")
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Rounded.Search,
+                                                            contentDescription = strings.search,
+                                                            tint = colors.primaryText
+                                                        )
+                                                    }
+                                                }
+                                                IconButton(
+                                                    onClick = { showRemindersSheet = true },
+                                                    modifier = Modifier.testTag("topbar_reminders_btn")
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.NotificationsNone,
+                                                        contentDescription = strings.upcomingPayments,
+                                                        tint = colors.primaryText
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { mainVm.togglePrivacyMode() },
+                                                    modifier = Modifier.testTag("topbar_privacy_btn")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (settings.privacyMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                                        contentDescription = if (settings.privacyMode) strings.privacyModeOn else strings.privacyModeOff,
+                                                        tint = colors.primaryText
+                                                    )
+                                                }
+                                            }
                                         )
+                                        HorizontalDivider(color = colors.border)
                                     }
                                 }
-                            )
+                            }
                         },
                         bottomBar = {
                             if (!isExpanded) {
-                                val planningRoutes = setOf(
-                                    FmaRoute.BUDGETS, FmaRoute.ANALYTICS, FmaRoute.LOANS, FmaRoute.SAVINGS, FmaRoute.DEPOSITS
-                                )
-                                NavigationBar {
-                                    NavigationBarItem(
-                                        selected = currentRoute == FmaRoute.DASHBOARD,
-                                        onClick = { currentRoute = FmaRoute.DASHBOARD },
-                                        icon = { Icon(Icons.Rounded.Dashboard, contentDescription = strings.navDashboard) },
-                                        label = { Text(strings.navDashboard, maxLines = 1) }
-                                    )
-                                    NavigationBarItem(
-                                        selected = currentRoute == FmaRoute.TRANSACTIONS,
-                                        onClick = { currentRoute = FmaRoute.TRANSACTIONS },
-                                        icon = { Icon(Icons.Rounded.ReceiptLong, contentDescription = strings.navTransactions) },
-                                        label = { Text(strings.navTransactions, maxLines = 1) }
-                                    )
-                                    NavigationBarItem(
-                                        selected = currentRoute == FmaRoute.WALLETS,
-                                        onClick = { currentRoute = FmaRoute.WALLETS },
-                                        icon = { Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = strings.navWallets) },
-                                        label = { Text(strings.navWallets, maxLines = 1) }
-                                    )
-                                    NavigationBarItem(
-                                        selected = currentRoute in planningRoutes,
-                                        onClick = { currentRoute = planningSubTab },
-                                        icon = { Icon(Icons.Rounded.Insights, contentDescription = strings.navPlanning) },
-                                        label = { Text(strings.navPlanning, maxLines = 1) }
-                                    )
-                                    NavigationBarItem(
-                                        selected = currentRoute == FmaRoute.SETTINGS,
-                                        onClick = { currentRoute = FmaRoute.SETTINGS },
-                                        icon = { Icon(Icons.Rounded.Settings, contentDescription = strings.navSettings) },
-                                        label = { Text(strings.navSettings, maxLines = 1) }
-                                    )
+                                Surface(
+                                    color = colors.surface,
+                                    tonalElevation = 0.dp
+                                ) {
+                                    Column {
+                                        HorizontalDivider(color = colors.border)
+                                        NavigationBar(
+                                            containerColor = colors.surface,
+                                            tonalElevation = 0.dp
+                                        ) {
+                                            val navColors = NavigationBarItemDefaults.colors(
+                                                selectedIconColor = colors.accent,
+                                                selectedTextColor = colors.accent,
+                                                indicatorColor = colors.accentContainer,
+                                                unselectedIconColor = colors.secondaryText,
+                                                unselectedTextColor = colors.secondaryText
+                                            )
+                                            NavigationBarItem(
+                                                selected = currentRoute == FmaRoute.DASHBOARD,
+                                                onClick = { currentRoute = FmaRoute.DASHBOARD },
+                                                icon = { Icon(Icons.Rounded.Dashboard, contentDescription = strings.navHome) },
+                                                label = { Text(strings.navHome, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                                                colors = navColors
+                                            )
+                                            NavigationBarItem(
+                                                selected = currentRoute == FmaRoute.WALLETS,
+                                                onClick = { currentRoute = FmaRoute.WALLETS },
+                                                icon = { Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = strings.navWallets) },
+                                                label = { Text(strings.navWallets, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                                                colors = navColors
+                                            )
+                                            NavigationBarItem(
+                                                selected = currentRoute == FmaRoute.TRANSACTIONS,
+                                                onClick = { currentRoute = FmaRoute.TRANSACTIONS },
+                                                icon = { Icon(Icons.Rounded.ReceiptLong, contentDescription = strings.navActivity) },
+                                                label = { Text(strings.navActivity, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                                                colors = navColors
+                                            )
+                                            NavigationBarItem(
+                                                selected = currentRoute in planningRoutes,
+                                                onClick = { currentRoute = planningSubTab },
+                                                icon = { Icon(Icons.Rounded.Insights, contentDescription = strings.navInsights) },
+                                                label = { Text(strings.navInsights, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                                                colors = navColors
+                                            )
+                                            NavigationBarItem(
+                                                selected = currentRoute == FmaRoute.SETTINGS,
+                                                onClick = { currentRoute = FmaRoute.SETTINGS },
+                                                icon = { Icon(Icons.Rounded.Settings, contentDescription = strings.navSettings) },
+                                                label = { Text(strings.navSettings, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                                                colors = navColors
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         },
                         floatingActionButton = {
-                            Box {
+                            if (currentRoute != FmaRoute.SETTINGS) {
                                 FloatingActionButton(
-                                    onClick = { showActionMenu = true },
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    onClick = { showActionSheet = true },
+                                    containerColor = colors.accent,
+                                    contentColor = colors.onAccent,
+                                    shape = RoundedCornerShape(FmaRadius.md),
+                                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp),
                                     modifier = Modifier.testTag("main_fab")
                                 ) {
                                     Icon(Icons.Rounded.Add, contentDescription = strings.addTransaction)
                                 }
-                                DropdownMenu(expanded = showActionMenu, onDismissRequest = { showActionMenu = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text(strings.quickEntry) },
-                                        leadingIcon = { Icon(Icons.Rounded.FlashOn, contentDescription = null) },
-                                        onClick = { showActionMenu = false; showQuickEntry = true }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(strings.addTransaction) },
-                                        leadingIcon = { Icon(Icons.Rounded.EditNote, contentDescription = null) },
-                                        onClick = {
-                                            showActionMenu = false
-                                            editingTx = null
-                                            txEditorInitialType = TransactionType.EXPENSE
-                                            showTxEditor = true
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(strings.transferMoney) },
-                                        leadingIcon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null) },
-                                        onClick = {
-                                            showActionMenu = false
-                                            editingTx = null
-                                            txEditorInitialType = TransactionType.TRANSFER
-                                            showTxEditor = true
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(strings.smartSmsParser) },
-                                        leadingIcon = { Icon(Icons.Rounded.Sms, contentDescription = null) },
-                                        onClick = { showActionMenu = false; showSmsParser = true }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(strings.aiReceiptScanner) },
-                                        leadingIcon = { Icon(Icons.Rounded.DocumentScanner, contentDescription = null) },
-                                        onClick = { showActionMenu = false; showReceiptScanner = true }
-                                    )
-                                }
                             }
                         }
                     ) { innerPadding ->
-                        val planningRoutes = setOf(
-                            FmaRoute.BUDGETS, FmaRoute.ANALYTICS, FmaRoute.LOANS, FmaRoute.SAVINGS, FmaRoute.DEPOSITS
-                        )
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(innerPadding)
                         ) {
                             if (!isExpanded && currentRoute in planningRoutes) {
-                                ScrollableTabRow(
-                                    selectedTabIndex = planningRoutes.indexOf(currentRoute),
-                                    edgePadding = 12.dp
-                                ) {
-                                    val tabs = listOf(
-                                        FmaRoute.BUDGETS to strings.navBudgets,
-                                        FmaRoute.ANALYTICS to strings.navAnalytics,
-                                        FmaRoute.LOANS to strings.navLoans,
-                                        FmaRoute.SAVINGS to strings.navSavings,
-                                        FmaRoute.DEPOSITS to strings.navDeposits
-                                    )
-                                    tabs.forEach { (r, title) ->
-                                        Tab(
-                                            selected = currentRoute == r,
-                                            onClick = {
-                                                planningSubTab = r
-                                                currentRoute = r
-                                            },
-                                            text = { Text(title, maxLines = 1) }
-                                        )
+                                val planningOrder = listOf(
+                                    FmaRoute.ANALYTICS to strings.navInsights,
+                                    FmaRoute.BUDGETS to strings.navBudgets,
+                                    FmaRoute.LOANS to strings.navLoans,
+                                    FmaRoute.SAVINGS to strings.navSavings,
+                                    FmaRoute.DEPOSITS to strings.navDeposits
+                                )
+                                Surface(color = colors.surface) {
+                                    Column {
+                                        ScrollableTabRow(
+                                            selectedTabIndex = planningOrder.indexOfFirst { it.first == currentRoute }.coerceAtLeast(0),
+                                            edgePadding = FmaSpacing.lg,
+                                            containerColor = colors.surface,
+                                            contentColor = colors.accent,
+                                            divider = {}
+                                        ) {
+                                            planningOrder.forEach { (r, title) ->
+                                                val isSel = currentRoute == r
+                                                Tab(
+                                                    selected = isSel,
+                                                    onClick = {
+                                                        planningSubTab = r
+                                                        currentRoute = r
+                                                    },
+                                                    text = {
+                                                        Text(
+                                                            text = title,
+                                                            maxLines = 1,
+                                                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
+                                                            color = if (isSel) colors.accent else colors.secondaryText
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                        }
+                                        HorizontalDivider(color = colors.border)
                                     }
                                 }
                             }
@@ -326,6 +391,11 @@ fun FmaApp(
                                 when (currentRoute) {
                                     FmaRoute.DASHBOARD -> DashboardScreen(
                                         state = dashState,
+                                        loanSummaries = planState.loanSummaries,
+                                        onTogglePrivacy = { mainVm.togglePrivacyMode() },
+                                        onOpenSearch = { currentRoute = FmaRoute.TRANSACTIONS },
+                                        onOpenReminders = { showRemindersSheet = true },
+                                        onOpenSettings = { currentRoute = FmaRoute.SETTINGS },
                                         onSelectDateFilter = { f, s, e -> mainVm.setDateFilter(f, s, e) },
                                         onOpenQuickEntry = { showQuickEntry = true },
                                         onOpenAddTransaction = { type ->
@@ -338,11 +408,13 @@ fun FmaApp(
                                         onNavigateToTransactions = { currentRoute = FmaRoute.TRANSACTIONS },
                                         onNavigateToWallets = { currentRoute = FmaRoute.WALLETS },
                                         onNavigateToBudgets = { planningSubTab = FmaRoute.BUDGETS; currentRoute = FmaRoute.BUDGETS },
+                                        onNavigateToLoans = { planningSubTab = FmaRoute.LOANS; currentRoute = FmaRoute.LOANS },
                                         onNavigateToSavings = { planningSubTab = FmaRoute.SAVINGS; currentRoute = FmaRoute.SAVINGS }
                                     )
                                     FmaRoute.TRANSACTIONS -> TransactionsScreen(
                                         state = dashState,
                                         onSearchChange = { mainVm.setSearchQuery(it) },
+                                        onSelectDateFilter = { f, s, e -> mainVm.setDateFilter(f, s, e) },
                                         onEditTransaction = { tx ->
                                             editingTx = tx
                                             txEditorInitialType = tx.type
@@ -438,6 +510,86 @@ fun FmaApp(
                 }
             }
 
+            if (showActionSheet) {
+                FMABottomSheet(
+                    title = strings.addTransaction,
+                    onDismiss = { showActionSheet = false }
+                ) {
+                    ActionSheetTile(
+                        icon = Icons.Rounded.ArrowUpward,
+                        tint = colors.expense,
+                        bg = colors.expenseContainer,
+                        title = "${strings.add} ${strings.expense}",
+                        subtitle = strings.expense,
+                        onClick = {
+                            showActionSheet = false
+                            editingTx = null
+                            txEditorInitialType = TransactionType.EXPENSE
+                            showTxEditor = true
+                        }
+                    )
+                    ActionSheetTile(
+                        icon = Icons.Rounded.ArrowDownward,
+                        tint = colors.income,
+                        bg = colors.incomeContainer,
+                        title = "${strings.add} ${strings.income}",
+                        subtitle = strings.income,
+                        onClick = {
+                            showActionSheet = false
+                            editingTx = null
+                            txEditorInitialType = TransactionType.INCOME
+                            showTxEditor = true
+                        }
+                    )
+                    ActionSheetTile(
+                        icon = Icons.Rounded.SwapHoriz,
+                        tint = colors.savings,
+                        bg = colors.savingsContainer,
+                        title = strings.transferMoney,
+                        subtitle = strings.transferNoteInternal,
+                        onClick = {
+                            showActionSheet = false
+                            editingTx = null
+                            txEditorInitialType = TransactionType.TRANSFER
+                            showTxEditor = true
+                        }
+                    )
+                    ActionSheetTile(
+                        icon = Icons.Rounded.FlashOn,
+                        tint = colors.warning,
+                        bg = colors.warningContainer,
+                        title = strings.quickEntry,
+                        subtitle = strings.tapToRecord,
+                        onClick = {
+                            showActionSheet = false
+                            showQuickEntry = true
+                        }
+                    )
+                    ActionSheetTile(
+                        icon = Icons.Rounded.Sms,
+                        tint = colors.accent,
+                        bg = colors.accentContainer,
+                        title = strings.smartSmsParser,
+                        subtitle = strings.pasteSmsHint,
+                        onClick = {
+                            showActionSheet = false
+                            showSmsParser = true
+                        }
+                    )
+                    ActionSheetTile(
+                        icon = Icons.Rounded.DocumentScanner,
+                        tint = colors.accent,
+                        bg = colors.accentContainer,
+                        title = strings.aiReceiptScanner,
+                        subtitle = strings.scanReceiptWithAi,
+                        onClick = {
+                            showActionSheet = false
+                            showReceiptScanner = true
+                        }
+                    )
+                }
+            }
+
             if (showQuickEntry) {
                 QuickEntrySheet(
                     quickActions = dashState.quickActions,
@@ -502,36 +654,144 @@ fun FmaApp(
                 )
             }
 
-            if (showRemindersDialog) {
+            if (showRemindersSheet) {
                 val activeRecurring = dashState.recurringItems.filter { it.status == RecurrenceStatus.ACTIVE }
                 val dueLoans = planState.loanSummaries.filter { it.effectiveStatus != LoanStatus.COMPLETED }
-                AlertDialog(
-                    onDismissRequest = { showRemindersDialog = false },
-                    title = { Text(strings.upcomingPayments) },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (activeRecurring.isEmpty() && dueLoans.isEmpty()) {
-                                Text(strings.noDataYet)
-                            } else {
-                                activeRecurring.forEach { rec ->
-                                    Text("• ${rec.title} — ${DateTimeUtils.formatDate(rec.nextDueDate, settings.dateFormat)}")
-                                }
-                                dueLoans.forEach { l ->
-                                    Text("• ${l.loan.contactName} (${l.loan.direction.name}) — ${DateTimeUtils.formatDate(l.loan.dueDate, settings.dateFormat)}")
+                FMABottomSheet(
+                    title = strings.upcomingPayments,
+                    onDismiss = { showRemindersSheet = false }
+                ) {
+                    if (activeRecurring.isEmpty() && dueLoans.isEmpty()) {
+                        FMAEmptyState(
+                            icon = Icons.Rounded.NotificationsNone,
+                            title = strings.noDataYet,
+                            subtitle = strings.recurringTransactions
+                        )
+                    } else {
+                        activeRecurring.forEach { rec ->
+                            FMACard(containerColor = colors.elevatedSurface) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            rec.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.primaryText
+                                        )
+                                        Text(
+                                            "${strings.nextDueDate}: ${DateTimeUtils.formatDate(rec.nextDueDate, settings.dateFormat)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.secondaryText
+                                        )
+                                    }
+                                    FMAAmountText(
+                                        poisha = rec.amountPoisha,
+                                        currencySymbol = settings.currencySymbol,
+                                        privacyMode = settings.privacyMode,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                    )
                                 }
                             }
                         }
-                    },
-                    confirmButton = { TextButton(onClick = { showRemindersDialog = false }) { Text(strings.close) } }
-                )
+                        dueLoans.forEach { l ->
+                            val isLent = l.loan.direction == LoanDirection.LENT
+                            FMACard(containerColor = colors.elevatedSurface) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            l.loan.contactName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.primaryText
+                                        )
+                                        Text(
+                                            "${if (isLent) strings.lentTab else strings.borrowedTab} • ${DateTimeUtils.formatDate(l.loan.dueDate, settings.dateFormat)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.secondaryText
+                                        )
+                                    }
+                                    FMAAmountText(
+                                        poisha = l.remainingPoisha,
+                                        currencySymbol = settings.currencySymbol,
+                                        privacyMode = settings.privacyMode,
+                                        color = if (isLent) colors.income else colors.warning,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             dashState.toastMessage?.let { msg ->
                 AlertDialog(
                     onDismissRequest = { mainVm.clearToast() },
-                    title = { Text(strings.appName) },
-                    text = { Text(msg) },
-                    confirmButton = { TextButton(onClick = { mainVm.clearToast() }) { Text(strings.close) } }
+                    containerColor = colors.surface,
+                    title = { Text(strings.appName, color = colors.primaryText) },
+                    text = { Text(msg, color = colors.secondaryText) },
+                    confirmButton = {
+                        TextButton(onClick = { mainVm.clearToast() }) {
+                            Text(strings.close, color = colors.accent)
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionSheetTile(
+    icon: ImageVector,
+    tint: Color,
+    bg: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.fmaColors
+    FMACard(
+        onClick = onClick,
+        containerColor = colors.elevatedSurface,
+        contentPadding = PaddingValues(horizontal = FmaSpacing.lg, vertical = FmaSpacing.md),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(FmaRadius.sm))
+                    .background(bg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(imageVector = icon, contentDescription = title, tint = tint, modifier = Modifier.size(20.dp))
+            }
+            Spacer(modifier = Modifier.width(FmaSpacing.md))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primaryText
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

@@ -228,7 +228,31 @@ data class AppStrings(
     val clearDemoData: String,
     val aboutApp: String,
     val resetApp: String,
-    val resetAppWarning: String
+    val resetAppWarning: String,
+    // Redesign UI labels
+    val navHome: String,
+    val navActivity: String,
+    val navInsights: String,
+    val viewAll: String,
+    val goodMorning: String,
+    val goodAfternoon: String,
+    val goodEvening: String,
+    val hideBalance: String,
+    val showBalance: String,
+    val overview: String,
+    val loansAndSavings: String,
+    val netFlow: String,
+    val todayLabel: String,
+    val yesterdayLabel: String,
+    val searchTransactionsHint: String,
+    val noTransactionsTitle: String,
+    val noTransactionsSubtitle: String,
+    val requiredField: String,
+    val invalidAmount: String,
+    val selectWalletPrompt: String,
+    val loadingLabel: String,
+    val retry: String,
+    val other: String
 )
 
 val EnglishStrings = AppStrings(
@@ -441,7 +465,30 @@ val EnglishStrings = AppStrings(
     clearDemoData = "Clear All Data",
     aboutApp = "About FMA",
     resetApp = "Reset Application",
-    resetAppWarning = "This permanently deletes all wallets, transactions, budgets, loans, savings, and deposit plans."
+    resetAppWarning = "This permanently deletes all wallets, transactions, budgets, loans, savings, and deposit plans.",
+    navHome = "Home",
+    navActivity = "Activity",
+    navInsights = "Insights",
+    viewAll = "View all",
+    goodMorning = "Good morning",
+    goodAfternoon = "Good afternoon",
+    goodEvening = "Good evening",
+    hideBalance = "Hide balance",
+    showBalance = "Show balance",
+    overview = "Overview",
+    loansAndSavings = "Loans & Savings",
+    netFlow = "Net flow",
+    todayLabel = "Today",
+    yesterdayLabel = "Yesterday",
+    searchTransactionsHint = "Search transactions, notes, or tags...",
+    noTransactionsTitle = "No transactions found",
+    noTransactionsSubtitle = "Record an income, expense, or adjust your active filters.",
+    requiredField = "This field is required",
+    invalidAmount = "Enter an amount greater than 0",
+    selectWalletPrompt = "Select a wallet to continue",
+    loadingLabel = "Processing...",
+    retry = "Retry",
+    other = "Other"
 )
 
 val BengaliStrings = AppStrings(
@@ -654,7 +701,30 @@ val BengaliStrings = AppStrings(
     clearDemoData = "সব ডেটা মুছুন",
     aboutApp = "FMA সম্পর্কে",
     resetApp = "অ্যাপ রিসেট করুন",
-    resetAppWarning = "এটি স্থায়ীভাবে আপনার সব ওয়ালেট, লেনদেন, বাজেট, ঋণ এবং সঞ্চয়ের তথ্য মুছে ফেলবে।"
+    resetAppWarning = "এটি স্থায়ীভাবে আপনার সব ওয়ালেট, লেনদেন, বাজেট, ঋণ এবং সঞ্চয়ের তথ্য মুছে ফেলবে।",
+    navHome = "হোম",
+    navActivity = "লেনদেন",
+    navInsights = "বিশ্লেষণ",
+    viewAll = "সব দেখুন",
+    goodMorning = "শুভ সকাল",
+    goodAfternoon = "শুভ অপরাহ্ন",
+    goodEvening = "শুভ সন্ধ্যা",
+    hideBalance = "ব্যালেন্স লুকান",
+    showBalance = "ব্যালেন্স দেখুন",
+    overview = "সারসংক্ষেপ",
+    loansAndSavings = "ঋণ ও সঞ্চয়",
+    netFlow = "নিট প্রবাহ",
+    todayLabel = "আজ",
+    yesterdayLabel = "গতকাল",
+    searchTransactionsHint = "লেনদেন, নোট বা ট্যাগ খুঁজুন...",
+    noTransactionsTitle = "কোনো লেনদেন পাওয়া যায়নি",
+    noTransactionsSubtitle = "নতুন আয় বা ব্যয় যোগ করুন অথবা ফিল্টার পরিবর্তন করুন।",
+    requiredField = "এই ঘরটি পূরণ করা আবশ্যক",
+    invalidAmount = "শূন্যের চেয়ে বড় সঠিক পরিমাণ লিখুন",
+    selectWalletPrompt = "একটি ওয়ালেট নির্বাচন করুন",
+    loadingLabel = "প্রক্রিয়া চলছে...",
+    retry = "আবার চেষ্টা করুন",
+    other = "অন্যান্য"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =

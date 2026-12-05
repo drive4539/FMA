@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@string/recaptcha_site_key,@string/google_*,@string/firebase_*,@string/project_id,@string/default_web_client_id,@string/gcm_defaultSenderId,@drawable/ic_fma_notification" />

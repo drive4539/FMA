@@ -5,29 +5,35 @@ import android.content.ActivityNotFoundException
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.*
 import com.example.data.local.*
-import com.example.ui.components.FmaCard
-import com.example.ui.theme.LocalFmaColors
-import com.example.ui.theme.ThemeMode
+import com.example.ui.components.*
+import com.example.ui.theme.*
 import com.example.ui.viewmodel.DashboardUiState
 import com.example.ui.viewmodel.SecuritySettingsUiState
 import com.example.ui.viewmodel.SettingsSecurityViewModel
@@ -47,9 +53,10 @@ fun SettingsScreen(
     val s = LocalStrings.current
     val context = LocalContext.current
     val settings = secState.settings
-    val fmaColors = LocalFmaColors.current
+    val colors = MaterialTheme.fmaColors
 
     var backupPassphrase by remember { mutableStateOf("") }
+    var showPassphrase by remember { mutableStateOf(false) }
     var exportTypeFilter by remember { mutableStateOf<TransactionType?>(null) }
     var showPinSetupDialog by remember { mutableStateOf(false) }
     var showCategoryManager by remember { mutableStateOf(false) }
@@ -127,143 +134,313 @@ fun SettingsScreen(
         }
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        if (secState.statusMessage != null) {
-            item {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = FmaDimensions.maxContentWidth),
+            contentPadding = PaddingValues(
+                start = FmaSpacing.screenHorizontal,
+                end = FmaSpacing.screenHorizontal,
+                top = FmaSpacing.lg,
+                bottom = FmaSpacing.bottomContentPadding
+            ),
+            verticalArrangement = Arrangement.spacedBy(FmaSpacing.lg)
+        ) {
+            if (secState.isBusy) {
+                item {
+                    FMALoadingState(message = s.loadingLabel)
+                }
+            }
+
+            if (secState.statusMessage != null) {
+                item {
+                    val msg = secState.statusMessage ?: ""
+                    val isError = msg.contains("fail", ignoreCase = true) ||
+                        msg.contains("error", ignoreCase = true) ||
+                        msg.contains("unable", ignoreCase = true) ||
+                        msg.contains("wrong", ignoreCase = true)
+                    FMACard(
+                        containerColor = if (isError) colors.expenseContainer else colors.accentContainer,
+                        borderColor = (if (isError) colors.expense else colors.accent).copy(alpha = 0.35f),
+                        contentPadding = PaddingValues(horizontal = FmaSpacing.lg, vertical = FmaSpacing.md),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(secState.statusMessage ?: "", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { secVm.clearStatusMessage() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = s.close)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)
+                        ) {
+                            Icon(
+                                imageVector = if (isError) Icons.Rounded.Warning else Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = if (isError) colors.expense else colors.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.primaryText,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { secVm.clearStatusMessage() },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = s.close,
+                                    tint = colors.secondaryText,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // Regional & Language
-        item {
-            FmaCard(modifier = Modifier.fillMaxWidth()) {
-                Text("${s.language} & ${s.currency}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = settings.language == AppLanguage.EN,
-                        onClick = { secVm.setLanguage(AppLanguage.EN) },
-                        label = { Text("English") },
-                        modifier = Modifier.testTag("lang_en_chip")
-                    )
-                    FilterChip(
-                        selected = settings.language == AppLanguage.BN,
-                        onClick = { secVm.setLanguage(AppLanguage.BN) },
-                        label = { Text("বাংলা") },
-                        modifier = Modifier.testTag("lang_bn_chip")
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(s.currency, style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("BDT" to "৳", "USD" to "$", "EUR" to "€", "GBP" to "£", "INR" to "₹").forEach { (code, sym) ->
-                        FilterChip(
-                            selected = settings.currencyCode == code,
-                            onClick = { secVm.setCurrency(code, sym) },
-                            label = { Text("$code ($sym)") }
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(s.dateFormat, style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AppDateFormat.entries.forEach { df ->
-                        FilterChip(
-                            selected = settings.dateFormat == df,
-                            onClick = { secVm.setDateFormat(df) },
-                            label = { Text(df.label) }
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(s.appearanceTheme, style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = settings.themeMode == ThemeMode.SYSTEM, onClick = { secVm.setThemeMode(ThemeMode.SYSTEM) }, label = { Text(s.themeSystem) })
-                    FilterChip(selected = settings.themeMode == ThemeMode.LIGHT, onClick = { secVm.setThemeMode(ThemeMode.LIGHT) }, label = { Text(s.themeLight) })
-                    FilterChip(selected = settings.themeMode == ThemeMode.DARK, onClick = { secVm.setThemeMode(ThemeMode.DARK) }, label = { Text(s.themeDark) })
-                }
-            }
-        }
-
-        // Security & Privacy
-        item {
-            FmaCard(modifier = Modifier.fillMaxWidth()) {
-                Text(s.securityPrivacy, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(s.privacyMode, modifier = Modifier.weight(1f))
-                    Switch(checked = settings.privacyMode, onCheckedChange = { secVm.setPrivacyMode(it) })
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(s.appPinLock, modifier = Modifier.weight(1f))
-                    if (settings.hasPin) {
-                        Row {
-                            TextButton(onClick = { showPinSetupDialog = true }) { Text(s.changePin) }
-                            TextButton(onClick = { secVm.removePin() }) { Text(s.removePin) }
-                        }
-                    } else {
-                        FilledTonalButton(onClick = { showPinSetupDialog = true }) { Text(s.setPin) }
-                    }
-                }
-                if (settings.hasPin) {
-                    val bioSupported = remember(context) { BiometricHelper.isBiometricAvailable(context) }
+            // 1. Appearance & Theme
+            item {
+                FMASectionHeader(title = s.appearanceTheme)
+                Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                FMACard(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)
                     ) {
-                        Text(s.biometricLock, modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = settings.biometricEnabled,
-                            enabled = bioSupported,
-                            onCheckedChange = { secVm.setBiometricEnabled(it) }
+                        listOf(
+                            ThemeMode.SYSTEM to s.themeSystem,
+                            ThemeMode.LIGHT to s.themeLight,
+                            ThemeMode.DARK to s.themeDark
+                        ).forEach { (mode, label) ->
+                            val selected = settings.themeMode == mode
+                            Surface(
+                                onClick = { secVm.setThemeMode(mode) },
+                                shape = RoundedCornerShape(FmaRadius.sm),
+                                color = if (selected) {
+                                    if (colors.isDark) colors.accent else MaterialTheme.colorScheme.primary
+                                } else {
+                                    colors.elevatedSurface
+                                },
+                                border = if (selected) null else androidx.compose.foundation.BorderStroke(
+                                    FmaDimensions.borderThin,
+                                    colors.border
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = FmaDimensions.minTouchTarget)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (selected) {
+                                            if (colors.isDark) colors.onAccent else MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            colors.primaryText
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Language & Region
+            item {
+                FMASectionHeader(title = "${s.language} & ${s.currency}")
+                Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                FMACard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = s.language,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.primaryText
+                    )
+                    Spacer(modifier = Modifier.height(FmaSpacing.xs))
+                    Row(horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
+                        FilterChip(
+                            selected = settings.language == AppLanguage.EN,
+                            onClick = { secVm.setLanguage(AppLanguage.EN) },
+                            label = { Text("English") },
+                            shape = CircleShape,
+                            colors = fmaChipColors(),
+                            modifier = Modifier.testTag("lang_en_chip")
+                        )
+                        FilterChip(
+                            selected = settings.language == AppLanguage.BN,
+                            onClick = { secVm.setLanguage(AppLanguage.BN) },
+                            label = { Text("বাংলা") },
+                            shape = CircleShape,
+                            colors = fmaChipColors(),
+                            modifier = Modifier.testTag("lang_bn_chip")
                         )
                     }
-                    Text(s.autoLockDelay, style = MaterialTheme.typography.labelMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0 to "Immediate", 60 to "60s", 300 to "5m").forEach { (sec, lbl) ->
+
+                    HorizontalDivider(
+                        color = colors.border,
+                        modifier = Modifier.padding(vertical = FmaSpacing.md)
+                    )
+
+                    Text(
+                        text = s.currency,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.primaryText
+                    )
+                    Spacer(modifier = Modifier.height(FmaSpacing.xs))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
+                        listOf("BDT" to "৳", "USD" to "$", "EUR" to "€", "GBP" to "£", "INR" to "₹").forEach { (code, sym) ->
                             FilterChip(
-                                selected = settings.autoLockSeconds == sec,
-                                onClick = { secVm.setAutoLockSeconds(sec) },
-                                label = { Text(lbl) }
+                                selected = settings.currencyCode == code,
+                                onClick = { secVm.setCurrency(code, sym) },
+                                label = { Text("$code ($sym)") },
+                                shape = CircleShape,
+                                colors = fmaChipColors()
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        color = colors.border,
+                        modifier = Modifier.padding(vertical = FmaSpacing.md)
+                    )
+
+                    Text(
+                        text = s.dateFormat,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.primaryText
+                    )
+                    Spacer(modifier = Modifier.height(FmaSpacing.xs))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
+                        AppDateFormat.entries.forEach { df ->
+                            FilterChip(
+                                selected = settings.dateFormat == df,
+                                onClick = { secVm.setDateFormat(df) },
+                                label = { Text(df.label) },
+                                shape = CircleShape,
+                                colors = fmaChipColors()
                             )
                         }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            }
+
+            // 3. Security & Privacy
+            item {
+                FMASectionHeader(title = s.securityPrivacy)
+                Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                FMACard(
+                    contentPadding = PaddingValues(vertical = FmaSpacing.xs),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(s.notificationsReminders, modifier = Modifier.weight(1f))
-                    Switch(
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.VisibilityOff,
+                        title = s.privacyMode,
+                        checked = settings.privacyMode,
+                        onCheckedChange = { secVm.setPrivacyMode(it) }
+                    )
+
+                    HorizontalDivider(
+                        color = colors.border,
+                        modifier = Modifier.padding(horizontal = FmaSpacing.lg)
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = FmaSpacing.lg, vertical = FmaSpacing.md),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(FmaSpacing.md)
+                    ) {
+                        SettingsRowIconBadge(icon = Icons.Rounded.Lock)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = s.appPinLock,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.primaryText
+                            )
+                            Text(
+                                text = if (settings.hasPin) "4-digit PIN active" else "Not configured",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryText
+                            )
+                        }
+                        if (settings.hasPin) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { showPinSetupDialog = true }) {
+                                    Text(s.changePin, color = colors.accent)
+                                }
+                                TextButton(onClick = { secVm.removePin() }) {
+                                    Text(s.removePin, color = colors.expense)
+                                }
+                            }
+                        } else {
+                            FilledTonalButton(
+                                onClick = { showPinSetupDialog = true },
+                                shape = RoundedCornerShape(FmaRadius.sm)
+                            ) {
+                                Text(s.setPin)
+                            }
+                        }
+                    }
+
+                    if (settings.hasPin) {
+                        val bioSupported = remember(context) { BiometricHelper.isBiometricAvailable(context) }
+                        HorizontalDivider(
+                            color = colors.border,
+                            modifier = Modifier.padding(horizontal = FmaSpacing.lg)
+                        )
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.Fingerprint,
+                            title = s.biometricLock,
+                            checked = settings.biometricEnabled,
+                            enabled = bioSupported,
+                            onCheckedChange = { secVm.setBiometricEnabled(it) }
+                        )
+                        HorizontalDivider(
+                            color = colors.border,
+                            modifier = Modifier.padding(horizontal = FmaSpacing.lg)
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = FmaSpacing.lg, vertical = FmaSpacing.md)
+                        ) {
+                            Text(
+                                text = s.autoLockDelay,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.primaryText
+                            )
+                            Spacer(modifier = Modifier.height(FmaSpacing.xs))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
+                                listOf(0 to "Immediate", 60 to "60s", 300 to "5m").forEach { (sec, lbl) ->
+                                    FilterChip(
+                                        selected = settings.autoLockSeconds == sec,
+                                        onClick = { secVm.setAutoLockSeconds(sec) },
+                                        label = { Text(lbl) },
+                                        shape = CircleShape,
+                                        colors = fmaChipColors()
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(
+                        color = colors.border,
+                        modifier = Modifier.padding(horizontal = FmaSpacing.lg)
+                    )
+
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.NotificationsNone,
+                        title = s.notificationsReminders,
                         checked = settings.notificationsEnabled,
                         onCheckedChange = { enabled ->
                             if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -275,357 +452,685 @@ fun SettingsScreen(
                     )
                 }
             }
-        }
 
-        // Categories & Quick Actions
-        item {
-            FmaCard(modifier = Modifier.fillMaxWidth()) {
-                Text("${s.categoryManagement} & ${s.quickActions}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { showCategoryManager = true }, modifier = Modifier.weight(1f)) {
-                        Text(s.categoryManagement, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(onClick = { showQuickActionManager = true }, modifier = Modifier.weight(1f)) {
-                        Text(s.manageShortcuts, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }
-
-        // Encrypted Backup & Google Drive Sync
-        item {
-            val localMeta = secState.backupMetadata.firstOrNull { it.provider == BackupProvider.LOCAL }
-            val driveMeta = secState.backupMetadata.firstOrNull { it.provider == BackupProvider.GOOGLE_DRIVE }
-            FmaCard(modifier = Modifier.fillMaxWidth()) {
-                Text(s.encryptedBackupSync, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = backupPassphrase,
-                    onValueChange = { backupPassphrase = it },
-                    label = { Text("${s.backupPassphrase} (min 4 chars)") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
+            // 4. Categories & Quick Shortcuts
+            item {
+                FMASectionHeader(title = "${s.categoryManagement} & ${s.quickActions}")
+                Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                FMACard(
+                    contentPadding = PaddingValues(vertical = FmaSpacing.xs),
                     modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = { launchSaf { createEncBackupLauncher.launch("fma_backup_${System.currentTimeMillis()}.fmaenc") } },
-                        enabled = backupPassphrase.length >= 4 && !secState.isBusy,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(s.backupNowLocal, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(
-                        onClick = { launchSaf { restoreEncBackupLauncher.launch(arrayOf("*/*")) } },
-                        enabled = backupPassphrase.length >= 4 && !secState.isBusy,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(s.restoreFromFile, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                if (localMeta != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "${s.lastBackupLabel} (Local): ${DateTimeUtils.formatDateTime(localMeta.lastBackupAt, settings.dateFormat, settings.use12Hour)} (${localMeta.recordCount} records)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                ) {
+                    SettingsNavRow(
+                        icon = Icons.Rounded.Category,
+                        title = s.categoryManagement,
+                        subtitle = "${dashState.categories.size} categories",
+                        onClick = { showCategoryManager = true }
+                    )
+                    HorizontalDivider(
+                        color = colors.border,
+                        modifier = Modifier.padding(horizontal = FmaSpacing.lg)
+                    )
+                    SettingsNavRow(
+                        icon = Icons.Rounded.FlashOn,
+                        title = s.manageShortcuts,
+                        subtitle = "${dashState.quickActions.size} quick entry tiles",
+                        onClick = { showQuickActionManager = true }
                     )
                 }
+            }
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(s.googleDriveSync, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            text = if (settings.driveAccountEmail.isNotBlank()) settings.driveAccountEmail else "Not linked yet",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+            // 5. Encrypted Backup & Google Drive Sync
+            item {
+                val localMeta = secState.backupMetadata.firstOrNull { it.provider == BackupProvider.LOCAL }
+                val driveMeta = secState.backupMetadata.firstOrNull { it.provider == BackupProvider.GOOGLE_DRIVE }
+                FMASectionHeader(title = s.encryptedBackupSync)
+                Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                FMACard(modifier = Modifier.fillMaxWidth()) {
+                    FMAInputField(
+                        value = backupPassphrase,
+                        onValueChange = { backupPassphrase = it },
+                        label = "${s.backupPassphrase} (min 4 chars)",
+                        visualTransformation = if (showPassphrase) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showPassphrase = !showPassphrase }) {
+                                Icon(
+                                    imageVector = if (showPassphrase) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = if (showPassphrase) s.hideBalance else s.showBalance,
+                                    tint = colors.secondaryText
+                                )
+                            }
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(FmaSpacing.md))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FMAButton(
+                            text = s.backupNowLocal,
+                            onClick = { launchSaf { createEncBackupLauncher.launch("fma_backup_${System.currentTimeMillis()}.fmaenc") } },
+                            enabled = backupPassphrase.length >= 4 && !secState.isBusy,
+                            containerColor = colors.accent,
+                            contentColor = colors.onAccent,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FMAOutlinedButton(
+                            text = s.restoreFromFile,
+                            onClick = { launchSaf { restoreEncBackupLauncher.launch(arrayOf("*/*")) } },
+                            enabled = backupPassphrase.length >= 4 && !secState.isBusy,
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                    TextButton(onClick = { showDriveConfigDialog = true }) { Text(s.edit) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilledTonalButton(
-                        onClick = { secVm.syncToGoogleDrive(backupPassphrase) },
-                        enabled = backupPassphrase.length >= 4 && !secState.isBusy,
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Drive Backup", maxLines = 1) }
-                    OutlinedButton(
-                        onClick = { secVm.restoreFromGoogleDrive(backupPassphrase) },
-                        enabled = backupPassphrase.length >= 4 && !secState.isBusy,
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Drive Restore", maxLines = 1) }
-                }
-                if (driveMeta != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Drive Status: ${driveMeta.status} • ${DateTimeUtils.formatDateTime(driveMeta.lastBackupAt, settings.dateFormat, settings.use12Hour)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (driveMeta.status == "SYNCED") fmaColors.income else fmaColors.warning
+
+                    if (localMeta != null) {
+                        Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                        Text(
+                            text = "${s.lastBackupLabel} (Local): ${DateTimeUtils.formatDateTime(localMeta.lastBackupAt, settings.dateFormat, settings.use12Hour)} (${localMeta.recordCount} records)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.secondaryText
+                        )
+                    }
+
+                    HorizontalDivider(
+                        color = colors.border,
+                        modifier = Modifier.padding(vertical = FmaSpacing.lg)
                     )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = s.googleDriveSync,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primaryText
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (settings.driveAccountEmail.isNotBlank()) settings.driveAccountEmail else "Not linked yet",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryText
+                            )
+                        }
+                        TextButton(onClick = { showDriveConfigDialog = true }) {
+                            Text(s.edit, color = colors.accent)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FMAButton(
+                            text = "Drive Backup",
+                            onClick = { secVm.syncToGoogleDrive(backupPassphrase) },
+                            enabled = backupPassphrase.length >= 4 && !secState.isBusy,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FMAOutlinedButton(
+                            text = "Drive Restore",
+                            onClick = { secVm.restoreFromGoogleDrive(backupPassphrase) },
+                            enabled = backupPassphrase.length >= 4 && !secState.isBusy,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    if (driveMeta != null) {
+                        Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                        StatusBadge(
+                            label = "Drive: ${driveMeta.status} • ${DateTimeUtils.formatDateTime(driveMeta.lastBackupAt, settings.dateFormat, settings.use12Hour)}",
+                            containerColor = if (driveMeta.status == "SYNCED") colors.incomeContainer else colors.warningContainer,
+                            contentColor = if (driveMeta.status == "SYNCED") colors.income else colors.warning
+                        )
+                    }
                 }
             }
-        }
 
-        // Export & Import Reports
-        item {
-            FmaCard(modifier = Modifier.fillMaxWidth()) {
-                Text(s.exportReports, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = exportTypeFilter == null, onClick = { exportTypeFilter = null }, label = { Text(s.all) })
-                    FilterChip(selected = exportTypeFilter == TransactionType.INCOME, onClick = { exportTypeFilter = TransactionType.INCOME }, label = { Text(s.income) })
-                    FilterChip(selected = exportTypeFilter == TransactionType.EXPENSE, onClick = { exportTypeFilter = TransactionType.EXPENSE }, label = { Text(s.expense) })
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilledTonalButton(onClick = { launchSaf { exportPdfLauncher.launch("fma_statement.pdf") } }, modifier = Modifier.weight(1f)) {
-                        Text(s.exportPdf, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // 6. Export Statements
+            item {
+                FMASectionHeader(title = s.exportReports)
+                Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                FMACard(modifier = Modifier.fillMaxWidth()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
+                        FilterChip(
+                            selected = exportTypeFilter == null,
+                            onClick = { exportTypeFilter = null },
+                            label = { Text(s.all) },
+                            shape = CircleShape,
+                            colors = fmaChipColors()
+                        )
+                        FilterChip(
+                            selected = exportTypeFilter == TransactionType.INCOME,
+                            onClick = { exportTypeFilter = TransactionType.INCOME },
+                            label = { Text(s.income) },
+                            shape = CircleShape,
+                            colors = fmaChipColors()
+                        )
+                        FilterChip(
+                            selected = exportTypeFilter == TransactionType.EXPENSE,
+                            onClick = { exportTypeFilter = TransactionType.EXPENSE },
+                            label = { Text(s.expense) },
+                            shape = CircleShape,
+                            colors = fmaChipColors()
+                        )
                     }
-                    FilledTonalButton(onClick = { launchSaf { exportXlsxLauncher.launch("fma_ledger.xlsx") } }, modifier = Modifier.weight(1f)) {
-                        Text(s.exportExcel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(modifier = Modifier.height(FmaSpacing.md))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FMAButton(
+                            text = s.exportPdf,
+                            onClick = { launchSaf { exportPdfLauncher.launch("fma_statement.pdf") } },
+                            icon = Icons.Rounded.ReceiptLong,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FMAButton(
+                            text = s.exportExcel,
+                            onClick = { launchSaf { exportXlsxLauncher.launch("fma_ledger.xlsx") } },
+                            containerColor = colors.accent,
+                            contentColor = colors.onAccent,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { launchSaf { exportCsvLauncher.launch("fma_ledger.csv") } }, modifier = Modifier.weight(1f)) {
-                        Text(s.exportCsv, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(onClick = { launchSaf { exportJsonLauncher.launch("fma_export.json") } }, modifier = Modifier.weight(1f)) {
-                        Text(s.exportJson, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(onClick = { launchSaf { importJsonLauncher.launch(arrayOf("application/json", "*/*")) } }, modifier = Modifier.weight(1f)) {
-                        Text(s.importData, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FMAOutlinedButton(
+                            text = s.exportCsv,
+                            onClick = { launchSaf { exportCsvLauncher.launch("fma_ledger.csv") } },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FMAOutlinedButton(
+                            text = s.exportJson,
+                            onClick = { launchSaf { exportJsonLauncher.launch("fma_export.json") } },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FMAOutlinedButton(
+                            text = s.importData,
+                            onClick = { launchSaf { importJsonLauncher.launch(arrayOf("application/json", "*/*")) } },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
-        }
 
-        // Demo Mode, About, Reset
-        item {
-            FmaCard(modifier = Modifier.fillMaxWidth()) {
-                Text(s.demoMode, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(s.demoModeDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilledTonalButton(onClick = { secVm.loadDemoSampleData() }, modifier = Modifier.weight(1f)) {
-                        Text(s.loadSampleData, maxLines = 1)
+            // 7. Demo Mode, About & Reset
+            item {
+                FMASectionHeader(title = s.demoMode)
+                Spacer(modifier = Modifier.height(FmaSpacing.sm))
+                FMACard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = s.demoModeDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.secondaryText
+                    )
+                    Spacer(modifier = Modifier.height(FmaSpacing.md))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FMAButton(
+                            text = s.loadSampleData,
+                            onClick = { secVm.loadDemoSampleData() },
+                            containerColor = colors.accent,
+                            contentColor = colors.onAccent,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FMAOutlinedButton(
+                            text = s.aboutApp,
+                            onClick = { showAboutDialog = true },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                    OutlinedButton(onClick = { showAboutDialog = true }, modifier = Modifier.weight(1f)) {
-                        Text(s.aboutApp, maxLines = 1)
-                    }
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Button(
-                    onClick = { showResetConfirm = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(s.resetApp)
+                    Spacer(modifier = Modifier.height(FmaSpacing.md))
+                    HorizontalDivider(color = colors.border)
+                    Spacer(modifier = Modifier.height(FmaSpacing.md))
+                    FMAButton(
+                        text = s.resetApp,
+                        onClick = { showResetConfirm = true },
+                        containerColor = colors.expense,
+                        contentColor = Color.White,
+                        icon = Icons.Rounded.DeleteOutline,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
     }
 
+    // PIN Setup Bottom Sheet
     if (showPinSetupDialog) {
         var pin by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showPinSetupDialog = false },
-            title = { Text(s.setPin) },
-            text = {
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) pin = it },
-                    label = { Text("4-Digit PIN") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true
+        FMABottomSheet(
+            title = s.setPin,
+            subtitle = "Choose a 4-digit PIN to protect your financial records.",
+            onDismiss = { showPinSetupDialog = false }
+        ) {
+            FMAInputField(
+                value = pin,
+                onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) pin = it },
+                label = "4-Digit PIN",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                visualTransformation = PasswordVisualTransformation(),
+                errorText = if (pin.isNotEmpty() && pin.length < 4) "Enter 4 digits" else null
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                FMAOutlinedButton(
+                    text = s.cancel,
+                    onClick = { showPinSetupDialog = false },
+                    modifier = Modifier.weight(1f)
                 )
-            },
-            confirmButton = {
-                Button(
+                FMAButton(
+                    text = s.save,
                     onClick = {
                         secVm.setPin(pin)
                         showPinSetupDialog = false
                     },
-                    enabled = pin.length == 4
-                ) { Text(s.save) }
-            },
-            dismissButton = { TextButton(onClick = { showPinSetupDialog = false }) { Text(s.cancel) } }
-        )
+                    enabled = pin.length == 4,
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 
+    // Drive Config Bottom Sheet
     if (showDriveConfigDialog) {
         var email by remember { mutableStateOf(settings.driveAccountEmail) }
         var token by remember { mutableStateOf(settings.driveAccessToken) }
         var autoSync by remember { mutableStateOf(settings.autoDriveSyncEnabled) }
-        AlertDialog(
-            onDismissRequest = { showDriveConfigDialog = false },
-            title = { Text(s.googleDriveSync) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Provide your authorized Google Drive OAuth2 access token (drive.appdata scope). Backups are always AES-256-GCM encrypted before upload.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Google Account Email") }, singleLine = true)
-                    OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text("OAuth2 Access Token") }, singleLine = true)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = autoSync, onCheckedChange = { autoSync = it })
-                        Text("Enable Auto Sync")
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    secVm.saveDriveConfig(email, token, autoSync)
-                    showDriveConfigDialog = false
-                }) { Text(s.save) }
-            },
-            dismissButton = { TextButton(onClick = { showDriveConfigDialog = false }) { Text(s.cancel) } }
-        )
+        FMABottomSheet(
+            title = s.googleDriveSync,
+            subtitle = "Backups are always AES-256-GCM encrypted before upload.",
+            onDismiss = { showDriveConfigDialog = false }
+        ) {
+            FMAInputField(
+                value = email,
+                onValueChange = { email = it },
+                label = "Google Account Email"
+            )
+            FMAInputField(
+                value = token,
+                onValueChange = { token = it },
+                label = "OAuth2 Access Token (drive.appdata)"
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Enable Auto Sync",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.primaryText
+                )
+                Switch(checked = autoSync, onCheckedChange = { autoSync = it })
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                FMAOutlinedButton(
+                    text = s.cancel,
+                    onClick = { showDriveConfigDialog = false },
+                    modifier = Modifier.weight(1f)
+                )
+                FMAButton(
+                    text = s.save,
+                    onClick = {
+                        secVm.saveDriveConfig(email, token, autoSync)
+                        showDriveConfigDialog = false
+                    },
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 
+    // Category Manager Bottom Sheet
     if (showCategoryManager) {
         var newEn by remember { mutableStateOf("") }
         var newBn by remember { mutableStateOf("") }
         var catType by remember { mutableStateOf(CategoryType.EXPENSE) }
-        AlertDialog(
-            onDismissRequest = { showCategoryManager = false },
-            title = { Text(s.categoryManagement) },
-            text = {
-                Column(
-                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+        FMABottomSheet(
+            title = s.categoryManagement,
+            onDismiss = { showCategoryManager = false }
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm)) {
+                FilterChip(
+                    selected = catType == CategoryType.EXPENSE,
+                    onClick = { catType = CategoryType.EXPENSE },
+                    label = { Text(s.expense) },
+                    shape = CircleShape,
+                    colors = fmaChipColors()
+                )
+                FilterChip(
+                    selected = catType == CategoryType.INCOME,
+                    onClick = { catType = CategoryType.INCOME },
+                    label = { Text(s.income) },
+                    shape = CircleShape,
+                    colors = fmaChipColors()
+                )
+            }
+            FMAInputField(value = newEn, onValueChange = { newEn = it }, label = "Name (English)")
+            FMAInputField(value = newBn, onValueChange = { newBn = it }, label = "Name (বাংলা)")
+            FMAButton(
+                text = s.addCategory,
+                onClick = {
+                    onSaveCategory(null, newEn, newBn, catType, null, 0xFF16A779L)
+                    newEn = ""
+                    newBn = ""
+                },
+                enabled = newEn.isNotBlank(),
+                containerColor = colors.accent,
+                contentColor = colors.onAccent,
+                modifier = Modifier.fillMaxWidth()
+            )
+            HorizontalDivider(color = colors.border)
+            dashState.categories.forEach { cat ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = catType == CategoryType.EXPENSE, onClick = { catType = CategoryType.EXPENSE }, label = { Text(s.expense) })
-                        FilterChip(selected = catType == CategoryType.INCOME, onClick = { catType = CategoryType.INCOME }, label = { Text(s.income) })
-                    }
-                    OutlinedTextField(value = newEn, onValueChange = { newEn = it }, label = { Text("Name (English)") }, singleLine = true)
-                    OutlinedTextField(value = newBn, onValueChange = { newBn = it }, label = { Text("Name (বাংলা)") }, singleLine = true)
-                    Button(
-                        onClick = {
-                            onSaveCategory(null, newEn, newBn, catType, null, 0xFF0D6E4EL)
-                            newEn = ""; newBn = ""
-                        },
-                        enabled = newEn.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(s.addCategory) }
-                    HorizontalDivider()
-                    dashState.categories.forEach { cat ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(FmaSpacing.sm),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(FmaRadius.xs))
+                                .background(Color(cat.colorHex).copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text("${cat.nameEn} / ${cat.nameBn} (${cat.type.name})", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                            if (!cat.isDefault) {
-                                IconButton(onClick = { onDeleteCategory(cat.id) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = s.delete)
-                                }
-                            }
+                            Icon(
+                                imageVector = categoryIconForKey(cat.iconKey),
+                                contentDescription = cat.nameEn,
+                                tint = Color(cat.colorHex),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${cat.nameEn} / ${cat.nameBn}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.primaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = cat.type.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.secondaryText
+                            )
+                        }
+                    }
+                    if (!cat.isDefault) {
+                        IconButton(onClick = { onDeleteCategory(cat.id) }) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = s.delete,
+                                tint = colors.expense
+                            )
                         }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { showCategoryManager = false }) { Text(s.close) } }
-        )
+            }
+        }
     }
 
+    // Quick Action Manager Bottom Sheet
     if (showQuickActionManager) {
         var labelEn by remember { mutableStateOf("") }
         var labelBn by remember { mutableStateOf("") }
         var amtText by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showQuickActionManager = false },
-            title = { Text(s.manageShortcuts) },
-            text = {
-                Column(
-                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+        FMABottomSheet(
+            title = s.manageShortcuts,
+            onDismiss = { showQuickActionManager = false }
+        ) {
+            FMAInputField(value = labelEn, onValueChange = { labelEn = it }, label = "Label (EN)")
+            FMAInputField(value = labelBn, onValueChange = { labelBn = it }, label = "Label (বাংলা)")
+            FMAInputField(
+                value = amtText,
+                onValueChange = { amtText = it },
+                label = "${s.amount} (${settings.currencySymbol})",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+            )
+            val parsedAmt = CurrencyFormatter.parseInputToPoisha(amtText) ?: 0L
+            FMAButton(
+                text = s.addShortcut,
+                onClick = {
+                    if (labelEn.isNotBlank() && parsedAmt > 0L) {
+                        onSaveQuickAction(
+                            QuickActionEntity(
+                                id = "qa_${System.currentTimeMillis()}",
+                                labelEn = labelEn.trim(),
+                                labelBn = labelBn.trim().ifBlank { labelEn.trim() },
+                                amountPoisha = parsedAmt,
+                                categoryId = "cat_exp_other",
+                                sortOrder = dashState.quickActions.size + 1
+                            )
+                        )
+                        labelEn = ""
+                        labelBn = ""
+                        amtText = ""
+                    }
+                },
+                enabled = labelEn.isNotBlank() && parsedAmt > 0L,
+                containerColor = colors.accent,
+                contentColor = colors.onAccent,
+                modifier = Modifier.fillMaxWidth()
+            )
+            HorizontalDivider(color = colors.border)
+            dashState.quickActions.forEach { qa ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedTextField(value = labelEn, onValueChange = { labelEn = it }, label = { Text("Label (EN)") }, singleLine = true)
-                    OutlinedTextField(value = labelBn, onValueChange = { labelBn = it }, label = { Text("Label (বাংলা)") }, singleLine = true)
-                    OutlinedTextField(
-                        value = amtText,
-                        onValueChange = { amtText = it },
-                        label = { Text("${s.amount} (${settings.currencySymbol})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true
-                    )
-                    Button(
-                        onClick = {
-                            val amt = CurrencyFormatter.parseInputToPoisha(amtText) ?: 0L
-                            if (labelEn.isNotBlank() && amt > 0L) {
-                                onSaveQuickAction(
-                                    QuickActionEntity(
-                                        id = "qa_${System.currentTimeMillis()}",
-                                        labelEn = labelEn.trim(),
-                                        labelBn = labelBn.trim().ifBlank { labelEn.trim() },
-                                        amountPoisha = amt,
-                                        categoryId = "cat_exp_other",
-                                        sortOrder = dashState.quickActions.size + 1
-                                    )
-                                )
-                                labelEn = ""; labelBn = ""; amtText = ""
-                            }
-                        },
-                        enabled = labelEn.isNotBlank() && (CurrencyFormatter.parseInputToPoisha(amtText) ?: 0L) > 0L,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(s.addShortcut) }
-                    HorizontalDivider()
-                    dashState.quickActions.forEach { qa ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("${qa.labelEn} — ${CurrencyFormatter.formatPoisha(qa.amountPoisha, settings.currencySymbol)}", style = MaterialTheme.typography.bodySmall)
-                            IconButton(onClick = { onDeleteQuickAction(qa.id) }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = s.delete)
-                            }
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = qa.labelEn,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.primaryText
+                        )
+                        FMAAmountText(
+                            poisha = qa.amountPoisha,
+                            currencySymbol = settings.currencySymbol,
+                            privacyMode = settings.privacyMode,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.secondaryText
+                        )
+                    }
+                    IconButton(onClick = { onDeleteQuickAction(qa.id) }) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = s.delete,
+                            tint = colors.expense
+                        )
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { showQuickActionManager = false }) { Text(s.close) } }
-        )
+            }
+        }
     }
 
+    // Destructive Reset Confirmation Dialog
     if (showResetConfirm) {
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
-            title = { Text(s.resetApp) },
-            text = { Text(s.resetAppWarning) },
+            containerColor = colors.surface,
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.Warning,
+                    contentDescription = s.resetApp,
+                    tint = colors.expense
+                )
+            },
+            title = { Text(s.resetApp, color = colors.primaryText) },
+            text = { Text(s.resetAppWarning, color = colors.secondaryText) },
             confirmButton = {
                 Button(
                     onClick = {
                         secVm.resetEntireApp()
                         showResetConfirm = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text(s.confirm) }
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.expense, contentColor = Color.White),
+                    shape = RoundedCornerShape(FmaRadius.sm)
+                ) {
+                    Text(s.confirm)
+                }
             },
-            dismissButton = { TextButton(onClick = { showResetConfirm = false }) { Text(s.cancel) } }
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text(s.cancel, color = colors.secondaryText)
+                }
+            }
         )
     }
 
+    // About Bottom Sheet
     if (showAboutDialog) {
-        AlertDialog(
-            onDismissRequest = { showAboutDialog = false },
-            title = { Text("FMA — Personal Finance Manager") },
-            text = {
-                Text("Version 1.0 • Local-first encrypted personal accounting with multi-wallet tracking, budgets, loans, savings goals, DPS/FDR plans, and opt-in Gemini AI SMS & receipt capture.")
-            },
-            confirmButton = { TextButton(onClick = { showAboutDialog = false }) { Text(s.close) } }
+        FMABottomSheet(
+            title = "FMA — Personal Finance",
+            subtitle = "Version 1.0 • Built for speed, privacy, and clarity",
+            onDismiss = { showAboutDialog = false }
+        ) {
+            FMACard(containerColor = colors.elevatedSurface) {
+                Text(
+                    text = "Local-first encrypted personal accounting with multi-wallet tracking, budgets, loans, savings goals, DPS/FDR plans, encrypted AES-256-GCM backups, and opt-in Gemini AI SMS & receipt capture.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.primaryText
+                )
+            }
+            FMAButton(
+                text = s.close,
+                onClick = { showAboutDialog = false },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsRowIconBadge(icon: ImageVector) {
+    val colors = MaterialTheme.fmaColors
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(FmaRadius.sm))
+            .background(colors.elevatedSurface),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(20.dp)
         )
     }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    icon: ImageVector,
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true
+) {
+    val colors = MaterialTheme.fmaColors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .padding(horizontal = FmaSpacing.lg, vertical = FmaSpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(FmaSpacing.md),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SettingsRowIconBadge(icon = icon)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            color = if (enabled) colors.primaryText else colors.secondaryText,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange
+        )
+    }
+}
+
+@Composable
+private fun SettingsNavRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.fmaColors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = FmaSpacing.lg, vertical = FmaSpacing.md),
+        horizontalArrangement = Arrangement.spacedBy(FmaSpacing.md),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SettingsRowIconBadge(icon = icon)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = colors.primaryText
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.secondaryText
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = colors.secondaryText,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun fmaChipColors(): SelectableChipColors {
+    val colors = MaterialTheme.fmaColors
+    return FilterChipDefaults.filterChipColors(
+        selectedContainerColor = if (colors.isDark) colors.accent else MaterialTheme.colorScheme.primary,
+        selectedLabelColor = if (colors.isDark) colors.onAccent else MaterialTheme.colorScheme.onPrimary,
+        containerColor = colors.elevatedSurface,
+        labelColor = colors.secondaryText
+    )
 }
